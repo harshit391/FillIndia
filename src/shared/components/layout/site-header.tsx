@@ -2,7 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { UserMenu } from "@/features/auth/components/user-menu";
-import { SiteNav } from "@/shared/components/layout/site-nav";
+import { Suspense } from "react";
+
+import { SiteNav, SiteNavFallback } from "@/shared/components/layout/site-nav";
 
 export function SiteHeader() {
   return (
@@ -22,7 +24,10 @@ export function SiteHeader() {
           FillIndia
         </Link>
         <div className="flex items-center gap-1 md:gap-3">
-          <SiteNav />
+          {/* The nav highlights the current page, which on some routes is only known at request time. */}
+          <Suspense fallback={<SiteNavFallback />}>
+            <SiteNav />
+          </Suspense>
           <UserMenu />
         </div>
       </div>

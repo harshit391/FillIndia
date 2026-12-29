@@ -1,12 +1,6 @@
-import { tmpdir } from "node:os";
-import path from "node:path";
-
 import { defineConfig, devices } from "@playwright/test";
 
-import { E2E_BASE_URL, E2E_PORT, E2E_SESSION_SECRET } from "./tests/e2e/constants";
-
-// Each run gets its own empty progress store, so tests never touch real data.
-const progressFile = path.join(tmpdir(), `fillindia-e2e-${Date.now()}.json`);
+import { E2E_BASE_URL, E2E_PORT, E2E_SESSION_SECRET, E2E_STORE_FILE } from "./tests/e2e/constants";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -31,7 +25,8 @@ export default defineConfig({
     // These override anything in .env.local, so tests never touch Supabase or real credentials.
     env: {
       PROGRESS_STORE: "file",
-      PROGRESS_FILE_PATH: progressFile,
+      // Each run gets its own empty store, so tests never touch real data.
+      PROGRESS_FILE_PATH: E2E_STORE_FILE,
       SUPABASE_URL: "",
       SUPABASE_SECRET_KEY: "",
       APP_URL: E2E_BASE_URL,

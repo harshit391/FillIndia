@@ -1,8 +1,10 @@
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { SignJWT } from "jose";
 
 import catalog from "../../src/features/trips/data/catalog.json" with { type: "json" };
-import { E2E_BASE_URL, E2E_SESSION_SECRET } from "./constants";
+import { E2E_BASE_URL, E2E_SESSION_SECRET, E2E_STORE_FILE } from "./constants";
 
 const WHITE = "rgb(255, 255, 255)";
 
@@ -20,12 +22,34 @@ function colourOf(id: string) {
 const zone = (page: Page, id: string) => page.locator(`[data-map="interactive"] [data-trip-id="${id}"]`);
 
 /**
- * Signs this browser in as a brand-new user by setting a session cookie signed
- * with the e2e server's SESSION_SECRET (the same token the Google callback
- * issues). Every test gets its own user, so tests never share progress.
+ * Adds a user to the e2e server's JSON store, as a Google sign-in would. The
+ * store re-reads its file on every operation, and tests run one at a time.
+ */
+function seedUser(id: string, name: string) {
+  const store = existsSync(E2E_STORE_FILE)
+    ? JSON.parse(readFileSync(E2E_STORE_FILE, "utf8"))
+    : { version: 2, updatedAt: new Date().toISOString(), users: {}, progress: {}, ownerless: {} };
+  const now = new Date().toISOString();
+  store.users[id] = {
+    googleSub: `e2e-${id}`,
+    email: `${id}@example.com`,
+    name,
+    picture: null,
+    createdAt: now,
+    lastSignInAt: now,
+  };
+  writeFileSync(`${E2E_STORE_FILE}.seed`, JSON.stringify(store));
+  renameSync(`${E2E_STORE_FILE}.seed`, E2E_STORE_FILE);
+}
+
+/**
+ * Signs this browser in as a brand-new user: creates the account in the store
+ * and sets a session cookie signed with the e2e server's SESSION_SECRET (the
+ * same token the Google callback issues). Every test gets its own user.
  */
 async function signIn(context: BrowserContext, name = "Test Traveller") {
   const id = crypto.randomUUID();
+  seedUser(id, name);
   const token = await new SignJWT({ email: `${id}@example.com`, name, picture: null })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(id)
@@ -154,7 +178,7 @@ test("unknown trips return a 404", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
-for (const path of ["/", "/map", "/trips", "/trips/HP-01", "/sign-in"]) {
+for (const path of ["/", "/map", "/trips", "/trips/HP-01", "/sign-in", "/settings/sharing"]) {
   test(`no horizontal overflow on ${path}`, async ({ page }) => {
     await page.goto(path);
     const overflow = await page.evaluate(
@@ -163,3 +187,162 @@ for (const path of ["/", "/map", "/trips", "/trips/HP-01", "/sign-in"]) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+test.describe("map pan and zoom", () => {
+  /** Current transform of the map content as { scale, x, y }. */
+  const transform = (page: Page) =>
+    page.locator('[data-map="interactive"] > div').evaluate((el) => {
+      const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return { scale: m.a, x: m.e, y: m.f };
+    });
+
+  test("the whole map fits on screen without scrollbars", async ({ page }) => {
+    await page.goto("/map");
+    const viewport = page.locator('[data-map="interactive"]');
+    await expect(viewport).toBeVisible();
+    const box = (await viewport.boundingBox())!;
+    expect(box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    const scrollable = await viewport.evaluate(
+      (el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth,
+    );
+    expect(scrollable).toBe(false);
+  });
+
+  test("wheel zooms toward the cursor and dragging moves the map without ticking zones", async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name === "mobile", "mouse gestures");
+    await signIn(context);
+    await openMap(page);
+    const box = (await page.locator('[data-map="interactive"]').boundingBox())!;
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -400);
+    // One wheel notch (100px) zooms about 1.5x.
+    await expect.poll(async () => (await transform(page)).scale).toBeGreaterThan(1.4);
+
+    const before = await transform(page);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 60, { steps: 8 });
+    await page.mouse.up();
+    const after = await transform(page);
+    expect(after.x).toBeGreaterThan(before.x + 40);
+    expect(after.y).toBeGreaterThan(before.y + 30);
+
+    // The drag ended over a zone, but nothing was ticked.
+    await expect(page.getByText("0 of 407 trips done")).toBeVisible();
+
+    await page.getByRole("button", { name: "Reset zoom" }).click();
+    await expect.poll(async () => (await transform(page)).scale).toBe(1);
+  });
+
+  test("two-finger pinch zooms, then one finger pans", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "touch gestures");
+    await page.goto("/map");
+    const viewport = page.locator('[data-map="interactive"]');
+    const box = (await viewport.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+
+    // Simulated touch pointers (Playwright has no multi-touch API).
+    await viewport.evaluate(
+      (el, { cx, cy }) => {
+        const fire = (type: string, pointerId: number, x: number, y: number) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId,
+              pointerType: "touch",
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+              isPrimary: pointerId === 1,
+            }),
+          );
+        fire("pointerdown", 1, cx - 20, cy);
+        fire("pointerdown", 2, cx + 20, cy);
+        for (let i = 1; i <= 10; i++) {
+          fire("pointermove", 1, cx - 20 - i * 8, cy);
+          fire("pointermove", 2, cx + 20 + i * 8, cy);
+        }
+        fire("pointerup", 2, cx + 100, cy);
+        // The remaining finger now pans.
+        for (let i = 1; i <= 5; i++) fire("pointermove", 1, cx - 100 + i * 10, cy + i * 10);
+        fire("pointerup", 1, cx - 50, cy + 50);
+      },
+      { cx, cy },
+    );
+
+    const view = await transform(page);
+    expect(view.scale).toBeGreaterThan(2.5);
+    expect(await viewport.evaluate((el) => el.style.touchAction)).toBe("none");
+  });
+});
+
+test.describe("sharing", () => {
+  test("a public profile shows the map to anyone, without the owner's email", async ({ page, context, browser }) => {
+    test.skip(test.info().project.name === "mobile", "one viewport is enough for this flow");
+    const me = await signIn(context, "Asha Traveller");
+    expect((await page.request.put("/api/progress/KA-02", { data: { completed: true } })).ok()).toBe(true);
+    const handle = `asha_${me.id.slice(0, 8)}`;
+
+    await page.goto("/settings/sharing");
+    await page.getByLabel("Make my map public").check();
+    await page.getByLabel("Username").fill(handle);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText(`127.0.0.1:3200/u/${handle}`)).toBeVisible();
+
+    const visitorContext = await browser.newContext();
+    const visitor = await visitorContext.newPage();
+    await visitor.goto(`/u/${handle}`);
+    await expect(visitor.getByRole("heading", { name: "Asha Traveller's India map" })).toBeVisible();
+    await expect(visitor.locator('[data-trip-id="KA-02"][data-filled]')).toHaveCount(1);
+    await expect(visitor.getByText("1 of 407 trips done")).toBeVisible();
+    expect(await visitor.content()).not.toContain(`${me.id}@example.com`);
+    await visitorContext.close();
+  });
+
+  test("a private link works until it is replaced", async ({ page, context, browser }) => {
+    test.skip(test.info().project.name === "mobile", "one viewport is enough for this flow");
+    await signIn(context, "Link Owner");
+    await page.goto("/settings/sharing");
+    await page.getByRole("button", { name: "Create private link" }).click();
+    const firstLink = (await page.locator("code").textContent())!;
+    expect(firstLink).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/);
+
+    const visitorContext = await browser.newContext();
+    const visitor = await visitorContext.newPage();
+    await visitor.goto(firstLink);
+    await expect(visitor.getByRole("heading", { name: "Link Owner's India map" })).toBeVisible();
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Make a new link" }).click();
+    await expect(page.locator("code")).not.toHaveText(firstLink);
+
+    await visitor.goto(firstLink);
+    await expect(visitor.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await visitorContext.close();
+  });
+
+  test("share images download as PNGs in Instagram sizes", async ({ page, context }) => {
+    test.skip(test.info().project.name === "mobile", "one viewport is enough for this flow");
+    await signIn(context);
+    for (const [format, height] of [
+      ["story", 1920],
+      ["post", 1350],
+      ["square", 1080],
+    ] as const) {
+      const res = await page.request.get(`/api/me/share-image?format=${format}`);
+      expect(res.headers()["content-type"]).toBe("image/png");
+      const png = await res.body();
+      expect(png.readUInt32BE(16)).toBe(1080);
+      expect(png.readUInt32BE(20)).toBe(height);
+    }
+  });
+
+  test("the sharing page asks signed-out visitors to sign in", async ({ page }) => {
+    await page.goto("/settings/sharing");
+    await expect(page.getByText("Sign in to share your map.")).toBeVisible();
+  });
+});

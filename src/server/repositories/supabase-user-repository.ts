@@ -4,9 +4,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import {
+  HandleTakenError,
   ProgressStoreUnavailableError,
   type AppUser,
   type GoogleProfile,
+  type SharingPatch,
+  type SharingRecord,
   type UserRepository,
 } from "@/server/repositories/progress-repository";
 
@@ -21,6 +24,43 @@ const UserRowSchema = z.object({
 });
 
 const toUser = (row: z.infer<typeof UserRowSchema>): AppUser => row;
+
+const SHARING_COLUMNS = "id, name, picture, handle, profile_public, share_token, public_name, show_photo, show_trips";
+
+const SharingRowSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  picture: z.string().nullable(),
+  handle: z.string().nullable(),
+  profile_public: z.boolean(),
+  share_token: z.string().nullable(),
+  public_name: z.string().nullable(),
+  show_photo: z.boolean(),
+  show_trips: z.boolean(),
+});
+
+function toSharingRecord(row: z.infer<typeof SharingRowSchema>): SharingRecord {
+  return {
+    userId: row.id,
+    name: row.name,
+    picture: row.picture,
+    handle: row.handle,
+    profilePublic: row.profile_public,
+    shareToken: row.share_token,
+    publicName: row.public_name,
+    showPhoto: row.show_photo,
+    showTrips: row.show_trips,
+  };
+}
+
+/** App field names to `app_users` column names. */
+const PATCH_COLUMNS: Record<keyof SharingPatch, string> = {
+  handle: "handle",
+  profilePublic: "profile_public",
+  publicName: "public_name",
+  showPhoto: "show_photo",
+  showTrips: "show_trips",
+};
 
 /** Accounts in `app_users`, keyed by Google's stable `sub`. */
 export class SupabaseUserRepository implements UserRepository {
@@ -56,6 +96,54 @@ export class SupabaseUserRepository implements UserRepository {
     const { count, error } = await this.client.from(TABLE).select("id", { count: "exact", head: true });
     if (error) throw new ProgressStoreUnavailableError("user_count", error);
     return count ?? 0;
+  }
+
+  async getSharing(userId: string): Promise<SharingRecord | null> {
+    return this.findOne("sharing_get", "id", userId);
+  }
+
+  async updateSharing(userId: string, patch: SharingPatch): Promise<SharingRecord> {
+    const columns = Object.fromEntries(
+      Object.entries(patch).map(([key, value]) => [PATCH_COLUMNS[key as keyof SharingPatch], value]),
+    );
+    const { data, error } = await this.client.from(TABLE).update(columns).eq("id", userId).select(SHARING_COLUMNS);
+    // handle is the only user-chosen unique column, so a unique violation here means it's taken.
+    if (error?.code === UNIQUE_VIOLATION && patch.handle) throw new HandleTakenError(patch.handle);
+    if (error) throw new ProgressStoreUnavailableError("sharing_update", error);
+    return this.single("sharing_update", data);
+  }
+
+  async setShareToken(userId: string, token: string | null): Promise<SharingRecord> {
+    const { data, error } = await this.client
+      .from(TABLE)
+      .update({ share_token: token })
+      .eq("id", userId)
+      .select(SHARING_COLUMNS);
+    if (error) throw new ProgressStoreUnavailableError("sharing_token", error);
+    return this.single("sharing_token", data);
+  }
+
+  findByHandle(handle: string): Promise<SharingRecord | null> {
+    return this.findOne("sharing_by_handle", "handle", handle);
+  }
+
+  findByShareToken(token: string): Promise<SharingRecord | null> {
+    return this.findOne("sharing_by_token", "share_token", token);
+  }
+
+  private async findOne(operation: string, column: string, value: string): Promise<SharingRecord | null> {
+    const { data, error } = await this.client.from(TABLE).select(SHARING_COLUMNS).eq(column, value).limit(1);
+    if (error) throw new ProgressStoreUnavailableError(operation, error);
+    const rows = z.array(SharingRowSchema).safeParse(data ?? []);
+    if (!rows.success) throw new ProgressStoreUnavailableError(operation, rows.error);
+    return rows.data[0] ? toSharingRecord(rows.data[0]) : null;
+  }
+
+  private single(operation: string, data: unknown): SharingRecord {
+    const rows = z.array(SharingRowSchema).safeParse(data ?? []);
+    if (!rows.success) throw new ProgressStoreUnavailableError(operation, rows.error);
+    if (!rows.data[0]) throw new ProgressStoreUnavailableError(operation, "user not found");
+    return toSharingRecord(rows.data[0]);
   }
 
   /** Refreshes an existing user's profile; returns null if there is no such user. */

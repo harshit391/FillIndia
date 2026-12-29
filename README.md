@@ -7,6 +7,7 @@ Anyone can explore the map and the trips. **Sign in with Google** to tick off tr
 - **Overview** (`/`): your overall progress and progress by region.
 - **Trip map** (`/map`): the interactive map next to a checklist grouped by state, with search and a To do / Done filter. Clicking a zone toggles it (with Undo), and hovering shows the trip name. Zoom buttons help with small states.
 - **All trips** (`/trips`): filter by region, status, or a search term (for example "tea" or "forts"). Filters are kept in the URL.
+- **Share** (`/settings/sharing`): turn on a public profile at `/u/<username>`, create a private link at `/s/<token>`, and download or share your map as an Instagram Story, post or square image.
 - **Trip detail** (`/trips/KA-02`): duration, best season, stops, a cropped map of the state with the trip highlighted, and a completion toggle.
 
 ## Quick start
@@ -58,7 +59,7 @@ To add or change a trip, keep the Excel row and the map geometry in step: the tr
 
 ### 1. Supabase (database)
 
-1. In the Supabase dashboard open **SQL Editor → New query** and run each file in `supabase/migrations/` in order: first `20261229000000_trip_completions.sql`, then `20261230000000_google_users.sql`. They create the tables with Row Level Security on and no public access. Only the app server, using the secret key, can read or write them.
+1. In the Supabase dashboard open **SQL Editor → New query** and run each file in `supabase/migrations/` in order: first `20261229000000_trip_completions.sql`, then `20261230000000_google_users.sql`, then `20261231000000_sharing.sql`. They create the tables with Row Level Security on and no public access. Only the app server, using the secret key, can read or write them.
 2. In **Project Settings → API Keys**, copy the project URL and a **secret** key (`sb_secret_…`). Do not use the publishable key.
 
 ### 2. Google sign-in
@@ -85,7 +86,14 @@ SUPABASE_SECRET_KEY=sb_secret_...
 
 A production build (`npm run build`, and Vercel) **fails on purpose** if the Google or session variables are missing, so a deployment can never go live with sign-in broken.
 
-### 4. Check it
+### 4. Keep Supabase awake
+
+Supabase pauses free projects after 7 days without activity. `vercel.json` schedules a **Vercel Cron Job** that calls `/api/cron/keep-alive` once a day (03:17 UTC, 08:47 IST). That endpoint makes one real database query. Cron jobs run only on the production deployment.
+
+- In Vercel, add `CRON_SECRET` (16+ random characters). Vercel then sends it automatically, and the endpoint rejects anyone else. Without it, the endpoint stays open, which is harmless because it only does a read.
+- Check runs under **Vercel → Project → Settings → Cron Jobs** (or the logs). A failed ping returns 503, so it shows up as a failed run.
+
+### 5. Check it
 
 `/api/health` should return `{"status":"ok"}`. Click **Sign in**, choose your Google account, and you should come back to the page you started on, signed in.
 
@@ -95,17 +103,18 @@ With `.env.local` set up, `npm test` also runs a live check against your Supabas
 
 All variables are server-only. See `.env.example`.
 
-| Variable               | Default                 | Purpose                                                        |
-| ---------------------- | ----------------------- | -------------------------------------------------------------- |
-| `APP_URL`              | `http://localhost:3000` | Public site URL, used for the Google redirect URI              |
-| `GOOGLE_CLIENT_ID`     |                         | Google OAuth client ID (required in production)                |
-| `GOOGLE_CLIENT_SECRET` |                         | Google OAuth client secret (required in production)            |
-| `SESSION_SECRET`       |                         | Signs session cookies, 32+ characters (required in production) |
-| `PROGRESS_STORE`       | `file`                  | `supabase` for deployments, `file` for a local JSON file       |
-| `SUPABASE_URL`         |                         | Supabase project URL (required when `PROGRESS_STORE=supabase`) |
-| `SUPABASE_SECRET_KEY`  |                         | Supabase secret key (required when `PROGRESS_STORE=supabase`)  |
-| `PROGRESS_FILE_PATH`   | `data/progress.json`    | File store location                                            |
-| `LOG_LEVEL`            | `info`                  | `debug`, `info`, `warn` or `error`                             |
+| Variable               | Default                 | Purpose                                                                     |
+| ---------------------- | ----------------------- | --------------------------------------------------------------------------- |
+| `APP_URL`              | `http://localhost:3000` | Public site URL, used for the Google redirect URI                           |
+| `GOOGLE_CLIENT_ID`     |                         | Google OAuth client ID (required in production)                             |
+| `GOOGLE_CLIENT_SECRET` |                         | Google OAuth client secret (required in production)                         |
+| `SESSION_SECRET`       |                         | Signs session cookies, 32+ characters (required in production)              |
+| `CRON_SECRET`          |                         | Protects `/api/cron/keep-alive`. Vercel sends it to cron jobs automatically |
+| `PROGRESS_STORE`       | `file`                  | `supabase` for deployments, `file` for a local JSON file                    |
+| `SUPABASE_URL`         |                         | Supabase project URL (required when `PROGRESS_STORE=supabase`)              |
+| `SUPABASE_SECRET_KEY`  |                         | Supabase secret key (required when `PROGRESS_STORE=supabase`)               |
+| `PROGRESS_FILE_PATH`   | `data/progress.json`    | File store location                                                         |
+| `LOG_LEVEL`            | `info`                  | `debug`, `info`, `warn` or `error`                                          |
 
 ## Running in production
 
@@ -120,17 +129,34 @@ npm run start        # http://localhost:3000
 
 The file store (`PROGRESS_STORE=file`) only works on a single server with a persistent disk. It does not work on Vercel; use Supabase there.
 
+## Sharing
+
+Everything is **off by default**. On **Share my map** (account menu or the map page), a signed-in user can:
+
+- **Public profile** at `/u/<username>`. Pick a username (3–20 lowercase letters, numbers or `_`; some words are reserved), optionally a display name, and choose whether to show your Google photo and the list of trips with dates. The page shows your filled map, counts and progress by region. **Your email is never shown.**
+- **Private link** at `/s/<token>`. It's unguessable (256-bit) and works even if the profile isn't public. **Make a new link** cuts off the old one at once, and **Turn off** removes it.
+- **Instagram images**: Story 1080×1920, Post 1080×1350 and Square 1080×1080, drawn on the server from the real map. On phones, **Share** opens the share sheet, so the image can go straight into Instagram. **Download** saves it. The footer shows your public profile URL, never the private link.
+- **Link previews**: pasting either link into WhatsApp, iMessage or X shows a 1200×630 image of the map.
+
+Shared pages are `noindex` (meant for sharing, not search). The trip list and photo follow your toggles on both kinds of link.
+
 ## API
 
-| Method | Path                    | Body                    | Result                                                                 |
-| ------ | ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
-| `GET`  | `/api/auth/login`       | `?returnTo=/map`        | Redirects to Google sign-in                                            |
-| `GET`  | `/api/auth/callback`    |                         | Google redirects here; signs in and returns to `returnTo`              |
-| `GET`  | `/api/auth/session`     |                         | `{ data: { user, signInAvailable } }` (`user` is null when signed out) |
-| `POST` | `/api/auth/logout`      |                         | Signs out (clears the session cookie)                                  |
-| `GET`  | `/api/progress`         |                         | `{ data: { completedTripIds, updatedAt } }` for the signed-in user     |
-| `GET`  | `/api/progress/:tripId` |                         | `{ data: { tripId, completed, completedAt } }`                         |
-| `PUT`  | `/api/progress/:tripId` | `{ "completed": true }` | `{ data: { tripId, completed, completedAt } }`                         |
-| `GET`  | `/api/health`           |                         | `{ status, checks }` (503 if the store is unreachable)                 |
+| Method   | Path                    | Body                          | Result                                                                                     |
+| -------- | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/auth/login`       | `?returnTo=/map`              | Redirects to Google sign-in                                                                |
+| `GET`    | `/api/auth/callback`    |                               | Google redirects here; signs in and returns to `returnTo`                                  |
+| `GET`    | `/api/auth/session`     |                               | `{ data: { user, signInAvailable } }` (`user` is null when signed out)                     |
+| `POST`   | `/api/auth/logout`      |                               | Signs out (clears the session cookie)                                                      |
+| `GET`    | `/api/me/sharing`       |                               | `{ data: { handle, profilePublic, shareToken, publicName, showPhoto, showTrips } }`        |
+| `PUT`    | `/api/me/sharing`       | any of those fields           | Updates your settings (409 if the username is taken)                                       |
+| `POST`   | `/api/me/sharing/link`  |                               | Creates or replaces your private link                                                      |
+| `DELETE` | `/api/me/sharing/link`  |                               | Turns your private link off                                                                |
+| `GET`    | `/api/me/share-image`   | `?format=story\|post\|square` | Your map as a PNG                                                                          |
+| `GET`    | `/api/progress`         |                               | `{ data: { completedTripIds, updatedAt } }` for the signed-in user                         |
+| `GET`    | `/api/progress/:tripId` |                               | `{ data: { tripId, completed, completedAt } }`                                             |
+| `PUT`    | `/api/progress/:tripId` | `{ "completed": true }`       | `{ data: { tripId, completed, completedAt } }`                                             |
+| `GET`    | `/api/cron/keep-alive`  |                               | Daily Supabase ping for Vercel Cron (needs `Authorization: Bearer <CRON_SECRET>` when set) |
+| `GET`    | `/api/health`           |                               | `{ status, checks }` (503 if the store is unreachable)                                     |
 
-The progress endpoints need a signed-in session and return 401 otherwise. Errors use the same shape, `{ error: { code, message } }`, with 400, 401, 403, 404, 413, 415, 500 or 503 (database unreachable). `PUT` is idempotent. Marking a trip done twice keeps the first completion time.
+The progress endpoints need a signed-in session and return 401 otherwise. Errors use the same shape, `{ error: { code, message } }`, with 400, 401, 403, 404, 409, 413, 415, 500 or 503 (database unreachable). `PUT` is idempotent. Marking a trip done twice keeps the first completion time.

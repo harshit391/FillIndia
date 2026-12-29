@@ -5,14 +5,25 @@ import { formatRatio, type ProgressStats } from "@/features/progress/utils/progr
 import { Card } from "@/shared/components/ui/card";
 import { ProgressBar } from "@/shared/components/ui/progress-bar";
 import { Skeleton } from "@/shared/components/ui/skeleton";
+import { cn } from "@/shared/lib/cn";
 
 /** Overall and per-region progress cards. */
-export function RegionProgressGrid({ stats }: { stats: ProgressStats }) {
+export function RegionProgressGrid({
+  stats,
+  showEmptyHint = true,
+  narrow = false,
+}: {
+  stats: ProgressStats;
+  /** The "open the map and tick trips" nudge; off when showing someone else's map. */
+  showEmptyHint?: boolean;
+  /** Use at most two columns, for when the grid sits in half the page width. */
+  narrow?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <ProgressSummary completed={stats.completed} total={stats.total} />
-        {stats.completed === 0 ? (
+        {showEmptyHint && stats.completed === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">
             No trips ticked off yet.{" "}
             <Link href="/map" className="font-medium text-primary hover:underline">
@@ -23,7 +34,7 @@ export function RegionProgressGrid({ stats }: { stats: ProgressStats }) {
         ) : null}
       </Card>
 
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <ul className={cn("grid grid-cols-1 gap-4 md:grid-cols-2", !narrow && "xl:grid-cols-4")}>
         {stats.byRegion.map((region) => (
           <li key={region.name}>
             <Link href={`/trips?region=${encodeURIComponent(region.name)}`} className="block h-full rounded-card">

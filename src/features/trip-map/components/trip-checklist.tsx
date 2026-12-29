@@ -3,7 +3,7 @@
 import { Crosshair, Search } from "lucide-react";
 import { useDeferredValue, useId, useMemo, useState } from "react";
 
-import { filterChecklist, type StatusFilter } from "@/features/trip-map/utils/checklist-filter";
+import { filterChecklist, type StateGroup, type StatusFilter } from "@/features/trip-map/utils/checklist-filter";
 import type { TripSummary } from "@/features/trips/types";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/cn";
@@ -114,36 +114,69 @@ export function TripChecklist({ trips, completedIds, selectedId, disabled, onTog
       ) : (
         <div className="flex flex-col gap-2">
           {groups.map((group) => (
-            <details
+            <StateGroup
               // Remount when filtering starts/stops so groups open while searching and collapse after.
               key={`${group.state}-${isFiltering}`}
-              open={isFiltering}
-              className="rounded-control border border-border bg-surface"
-            >
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 font-medium">
-                <span className="min-w-0">{group.state}</span>
-                <span className="shrink-0 text-sm font-normal text-muted-foreground">
-                  {group.completed}/{group.total}
-                </span>
-              </summary>
-              <ul className="border-t border-border">
-                {group.trips.map((trip) => (
-                  <ChecklistItem
-                    key={trip.id}
-                    trip={trip}
-                    completed={completedIds.has(trip.id)}
-                    selected={selectedId === trip.id}
-                    disabled={disabled}
-                    onToggle={onToggle}
-                    onLocate={onLocate}
-                  />
-                ))}
-              </ul>
-            </details>
+              group={group}
+              defaultOpen={isFiltering}
+              completedIds={completedIds}
+              selectedId={selectedId}
+              disabled={disabled}
+              onToggle={onToggle}
+              onLocate={onLocate}
+            />
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+type StateGroupProps = {
+  group: StateGroup;
+  defaultOpen: boolean;
+  completedIds: ReadonlySet<string>;
+  selectedId: string | null;
+  disabled: boolean;
+  onToggle: (tripId: string, completed: boolean) => void;
+  onLocate: (tripId: string) => void;
+};
+
+/**
+ * One collapsible state. Its trips are only rendered while it is open: closed
+ * groups would otherwise send ~240 KB of hidden HTML for all 407 rows and make
+ * the page slow to hydrate.
+ */
+function StateGroup({ group, defaultOpen, completedIds, selectedId, disabled, onToggle, onLocate }: StateGroupProps) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="rounded-control border border-border bg-surface"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 font-medium">
+        <span className="min-w-0">{group.state}</span>
+        <span className="shrink-0 text-sm font-normal text-muted-foreground">
+          {group.completed}/{group.total}
+        </span>
+      </summary>
+      {open ? (
+        <ul className="border-t border-border">
+          {group.trips.map((trip) => (
+            <ChecklistItem
+              key={trip.id}
+              trip={trip}
+              completed={completedIds.has(trip.id)}
+              selected={selectedId === trip.id}
+              disabled={disabled}
+              onToggle={onToggle}
+              onLocate={onLocate}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </details>
   );
 }
 

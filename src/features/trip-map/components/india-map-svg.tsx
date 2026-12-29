@@ -8,6 +8,8 @@ type IndiaMapSvgProps = {
   bounds?: Bounds;
   /** Zones drawn filled and outlined regardless of progress (used by the trip detail page). */
   highlightIds?: readonly string[];
+  /** Zones drawn filled with their colour, e.g. a shared map's completed trips. */
+  filledIds?: readonly string[];
   /** Accessible description of what the map shows. */
   label: string;
   className?: string;
@@ -20,9 +22,10 @@ type IndiaMapSvgProps = {
  * Interactivity (filling completed zones, clicks, zoom) is layered on by
  * `TripMapCanvas` without re-rendering these paths.
  */
-export function IndiaMapSvg({ bounds, highlightIds = [], label, className }: IndiaMapSvgProps) {
+export function IndiaMapSvg({ bounds, highlightIds = [], filledIds = [], label, className }: IndiaMapSvgProps) {
   const map = getMapGeometry();
   const highlighted = new Set(highlightIds);
+  const filled = new Set(filledIds);
   const viewBox = bounds ? `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}` : map.viewBox;
   // When cropped, skip shapes outside the visible area to keep the HTML small.
   const isVisible = (d: string) => !bounds || intersects(cachedPathBounds(d), bounds);
@@ -76,6 +79,7 @@ export function IndiaMapSvg({ bounds, highlightIds = [], label, className }: Ind
             className="trip-zone"
             data-trip-id={zone.id}
             data-highlight={isHighlighted || undefined}
+            data-filled={filled.has(zone.id) || undefined}
             style={{ "--zone-color": trip?.color ?? zone.color } as CSSProperties}
           >
             <title>{trip ? `${zone.id} · ${trip.name}` : zone.id}</title>

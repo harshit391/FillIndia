@@ -19,10 +19,6 @@ export const ProgressSnapshotSchema = z.object({
   updatedAt: z.iso.datetime().nullable(),
 });
 
-export const ApiErrorSchema = z.object({
-  error: z.object({ code: z.string(), message: z.string() }),
-});
-
 export type UpdateTripProgressInput = z.infer<typeof UpdateTripProgressSchema>;
 export type TripProgress = z.infer<typeof TripProgressSchema>;
 export type ProgressSnapshot = z.infer<typeof ProgressSnapshotSchema>;

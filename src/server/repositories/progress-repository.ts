@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SharingSettings } from "@/features/sharing/schemas/sharing";
+
 /**
  * Persistence boundaries. Implementations: Supabase (deployments) and a local
  * JSON file (development), selected by `PROGRESS_STORE` in progress-service.
@@ -32,10 +34,32 @@ export type GoogleProfile = { sub: string; email: string; name: string; picture:
 
 export type AppUser = { id: string; email: string; name: string; picture: string | null };
 
+/** A user's sharing settings plus the profile fields a shared map may show. */
+export type SharingRecord = SharingSettings & { userId: string; name: string; picture: string | null };
+
+export type SharingPatch = Partial<
+  Pick<SharingSettings, "handle" | "profilePublic" | "publicName" | "showPhoto" | "showTrips">
+>;
+
 export interface UserRepository {
   /** Creates the user on first sign-in, or refreshes their profile. */
   upsertGoogleUser(profile: GoogleProfile, at: Date): Promise<{ user: AppUser; created: boolean }>;
   count(): Promise<number>;
+
+  getSharing(userId: string): Promise<SharingRecord | null>;
+  /** Throws HandleTakenError if another user already has the handle. */
+  updateSharing(userId: string, patch: SharingPatch): Promise<SharingRecord>;
+  /** Sets (or with null, removes) the private share link token. */
+  setShareToken(userId: string, token: string | null): Promise<SharingRecord>;
+  findByHandle(handle: string): Promise<SharingRecord | null>;
+  findByShareToken(token: string): Promise<SharingRecord | null>;
+}
+
+export class HandleTakenError extends Error {
+  constructor(readonly handle: string) {
+    super(`Handle ${handle} is taken`);
+    this.name = "HandleTakenError";
+  }
 }
 
 /** The store could not be reached or returned something unexpected. Safe to retry. */

@@ -84,7 +84,8 @@
    * zones by generating a rule that lists their data-trip-id values (see
    * ZoneStateStyles). Each path carries its own --zone-color.
    */
-  .trip-zone[data-highlight] {
+  .trip-zone[data-highlight],
+  .trip-zone[data-filled] {
     fill: var(--zone-color);
   }
 

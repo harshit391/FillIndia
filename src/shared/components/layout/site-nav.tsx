@@ -11,7 +11,30 @@ import { cn } from "@/shared/lib/cn";
 
 const linkClasses = "flex h-11 items-center rounded-control px-3 text-sm font-medium transition-colors hover:bg-muted";
 
-/** Inline links from md up; a disclosure menu below md. */
+/**
+ * Shown until the current path is known (pages whose URL is only known at
+ * request time, such as shared maps). Same links, nothing marked active.
+ */
+export function SiteNavFallback() {
+  return (
+    <nav aria-label="Main">
+      <ul className="hidden items-center gap-1 md:flex">
+        {NAV_ITEMS.map((item) => (
+          <li key={item.href}>
+            <Link href={item.href} className={cn(linkClasses, "text-muted-foreground")}>
+              {item.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" disabled>
+        <Menu className="size-5" aria-hidden />
+      </Button>
+    </nav>
+  );
+}
+
+/** Inline links from md up; a disclosure menu below md. Reads the URL, so render it inside <Suspense>. */
 export function SiteNav() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);

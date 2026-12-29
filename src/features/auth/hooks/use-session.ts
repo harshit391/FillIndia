@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { fetchSession, signOut } from "@/features/auth/services/auth-api";
+import { useHydrated } from "@/shared/hooks/use-hydrated";
 
 export const sessionKeys = { current: ["session"] as const };
 
@@ -11,15 +12,19 @@ export const sessionKeys = { current: ["session"] as const };
  * server; this keeps heavy pages (like the map) fully prerendered.
  */
 export function useSession() {
+  // Until this component has hydrated, report "loading" exactly as the server
+  // rendered it, even if the query already has an answer (see useHydrated).
+  const hydrated = useHydrated();
   const query = useQuery({
     queryKey: sessionKeys.current,
     queryFn: ({ signal }) => fetchSession(signal),
     staleTime: 5 * 60_000,
   });
+  const data = hydrated ? query.data : undefined;
   return {
-    user: query.data?.user ?? null,
-    signInAvailable: query.data?.signInAvailable ?? true,
-    isLoading: query.isPending,
+    user: data?.user ?? null,
+    signInAvailable: data?.signInAvailable ?? true,
+    isLoading: !hydrated || query.isPending,
   };
 }
 

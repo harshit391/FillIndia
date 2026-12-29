@@ -37,6 +37,11 @@ const ServerEnvSchema = z
     GOOGLE_CLIENT_SECRET: optional(z.string().min(10)),
     /** Signs session cookies. At least 32 random characters, e.g. `openssl rand -base64 48`. */
     SESSION_SECRET: optional(z.string().min(32, "SESSION_SECRET must be at least 32 characters")),
+    /**
+     * Vercel sends `Authorization: Bearer <CRON_SECRET>` to cron endpoints when
+     * this is set in the project. Protects /api/cron/keep-alive.
+     */
+    CRON_SECRET: optional(z.string().min(16, "CRON_SECRET must be at least 16 characters")),
   })
   .superRefine((value, ctx) => {
     if (value.PROGRESS_STORE === "supabase") {

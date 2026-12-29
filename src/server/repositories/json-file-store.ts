@@ -6,12 +6,15 @@ import { z } from "zod";
 
 import { TripIdSchema } from "@/features/trips/schemas/trip";
 import {
+  HandleTakenError,
   ProgressStoreCorruptError,
   type AppUser,
   type CompletionRecord,
   type GoogleProfile,
   type ProgressData,
   type ProgressRepository,
+  type SharingPatch,
+  type SharingRecord,
   type UserRepository,
 } from "@/server/repositories/progress-repository";
 
@@ -29,6 +32,13 @@ const StoreSchema = z.object({
       picture: z.string().nullable(),
       createdAt: z.iso.datetime(),
       lastSignInAt: z.iso.datetime(),
+      // Sharing settings (optional so files from before sharing still load).
+      handle: z.string().nullable().optional(),
+      profilePublic: z.boolean().optional(),
+      shareToken: z.string().nullable().optional(),
+      publicName: z.string().nullable().optional(),
+      showPhoto: z.boolean().optional(),
+      showTrips: z.boolean().optional(),
     }),
   ),
   progress: z.record(z.uuid(), CompletionsSchema),
@@ -40,6 +50,21 @@ const StoreSchema = z.object({
 const StoreV1Schema = z.object({ version: z.literal(1), updatedAt: z.iso.datetime(), completed: CompletionsSchema });
 
 type Store = z.infer<typeof StoreSchema>;
+type StoredUser = Store["users"][string];
+
+function toSharingRecord(userId: string, user: StoredUser): SharingRecord {
+  return {
+    userId,
+    name: user.name,
+    picture: user.picture,
+    handle: user.handle ?? null,
+    profilePublic: user.profilePublic ?? false,
+    shareToken: user.shareToken ?? null,
+    publicName: user.publicName ?? null,
+    showPhoto: user.showPhoto ?? true,
+    showTrips: user.showTrips ?? true,
+  };
+}
 
 const RETRYABLE_FS_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
 
@@ -106,6 +131,7 @@ export class JsonFileStore implements ProgressRepository, UserRepository {
       const existing = Object.entries(store.users).find(([, user]) => user.googleSub === profile.sub);
       const id = existing?.[0] ?? crypto.randomUUID();
       store.users[id] = {
+        ...existing?.[1],
         googleSub: profile.sub,
         email: profile.email,
         name: profile.name,
@@ -120,6 +146,47 @@ export class JsonFileStore implements ProgressRepository, UserRepository {
 
   async count(): Promise<number> {
     return Object.keys((await this.load())?.users ?? {}).length;
+  }
+
+  async getSharing(userId: string): Promise<SharingRecord | null> {
+    const user = (await this.load())?.users[userId];
+    return user ? toSharingRecord(userId, user) : null;
+  }
+
+  updateSharing(userId: string, patch: SharingPatch): Promise<SharingRecord> {
+    return this.mutate((store) => {
+      const user = this.requireUser(store, userId);
+      if (patch.handle) {
+        const taken = Object.entries(store.users).some(([id, other]) => id !== userId && other.handle === patch.handle);
+        if (taken) throw new HandleTakenError(patch.handle);
+      }
+      Object.assign(user, patch);
+      return { changed: true, result: toSharingRecord(userId, user) };
+    }, new Date());
+  }
+
+  setShareToken(userId: string, token: string | null): Promise<SharingRecord> {
+    return this.mutate((store) => {
+      const user = this.requireUser(store, userId);
+      user.shareToken = token;
+      return { changed: true, result: toSharingRecord(userId, user) };
+    }, new Date());
+  }
+
+  async findByHandle(handle: string): Promise<SharingRecord | null> {
+    const entry = Object.entries((await this.load())?.users ?? {}).find(([, user]) => user.handle === handle);
+    return entry ? toSharingRecord(entry[0], entry[1]) : null;
+  }
+
+  async findByShareToken(token: string): Promise<SharingRecord | null> {
+    const entry = Object.entries((await this.load())?.users ?? {}).find(([, user]) => user.shareToken === token);
+    return entry ? toSharingRecord(entry[0], entry[1]) : null;
+  }
+
+  private requireUser(store: Store, userId: string): StoredUser {
+    const user = store.users[userId];
+    if (!user) throw new Error(`Unknown user ${userId}`);
+    return user;
   }
 
   private mutate<T>(change: (store: Store) => { changed: boolean; result: T }, at: Date): Promise<T> {

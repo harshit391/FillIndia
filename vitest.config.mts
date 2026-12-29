@@ -26,6 +26,7 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: "test-client-id.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: "test-client-secret",
       APP_URL: "http://localhost:3000",
+      CRON_SECRET: "test-cron-secret-123456",
     },
   },
 });

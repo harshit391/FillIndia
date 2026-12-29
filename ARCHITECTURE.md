@@ -57,6 +57,13 @@ Google → GET /api/auth/callback?code=…&state=…
 - **Authorization:** every progress route calls `requireUser()`. The user ID comes only from the verified session, never from the URL or body (unknown body keys are rejected), so no account can read or change another's progress.
 - **Browsing is public.** Signed-out visitors can use the catalogue and the map but can't tick trips. Unlike FutureLedger, there's no site-wide login wall, which keeps the heavy map page prerendered and cacheable.
 
+## Sharing
+
+- **Data:** `app_users` gains `handle` (unique, lowercase, validated), `profile_public`, `share_token` (unique, 256-bit base64url), `public_name`, `show_photo` and `show_trips` (`supabase/migrations/20261231000000_sharing.sql`). All sharing is off by default.
+- **One public shape:** `sharingService.buildPublicView` (`src/server/services/sharing-service.ts`) is the only place shared data is assembled. `PublicView` has no email, user ID or Google ID, and it applies the photo and trip-list toggles. `/u/[handle]` requires `profile_public`. `/s/[token]` only needs a live token, and rotating the token revokes the old link.
+- **Images:** `renderShareImage` (`src/features/sharing/server/share-image.tsx`) uses `ImageResponse` (Satori + Resvg) and embeds a standalone SVG of the map built from the same geometry, with completed zones in their colours. Satori needs `display: flex` on every `div`, and text inside the embedded SVG is not drawn, so the image has no zone labels. Profile photos are fetched only from `lh3.googleusercontent.com` (no SSRF). The Instagram image never prints the private link.
+- **Routes:** owner-only `/api/me/*` (session required; a session whose account no longer exists gets 401), public pages streamed inside `<Suspense>`, and `opengraph-image.tsx` for link previews. The header nav sits in `<Suspense>` because these URLs are only known at request time, and the account menu reads the path at click time.
+
 ## Data flow
 
 **Catalogue and geometry** are static JSON, imported at module scope and validated with Zod once at load. A malformed file fails `next build`, not a user request.

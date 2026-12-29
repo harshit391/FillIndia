@@ -1,5 +1,6 @@
 "use client";
 
+import { Share2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +12,7 @@ import { SelectedTripPanel } from "@/features/trip-map/components/selected-trip-
 import { TripChecklist } from "@/features/trip-map/components/trip-checklist";
 import { TripMapCanvas, type FocusRequest } from "@/features/trip-map/components/trip-map-canvas";
 import type { TripSummary } from "@/features/trips/types";
-import { Button } from "@/shared/components/ui/button";
+import { Button, ButtonLink } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 
 type TripMapExperienceProps = {
@@ -91,7 +92,14 @@ export function TripMapExperience({ trips, map }: TripMapExperienceProps) {
             </Button>
           </div>
         ) : progress.isReady ? (
-          <ProgressSummary completed={completedIds.size} total={trips.length} />
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-6">
+            <div className="min-w-0 flex-1">
+              <ProgressSummary completed={completedIds.size} total={trips.length} />
+            </div>
+            <ButtonLink href="/settings/sharing" variant="secondary">
+              <Share2 className="size-4" aria-hidden /> Share my map
+            </ButtonLink>
+          </div>
         ) : (
           <div role="status" aria-label="Loading your progress" className="flex flex-col gap-2">
             <Skeleton className="h-7 w-2/3" />
@@ -112,7 +120,7 @@ export function TripMapExperience({ trips, map }: TripMapExperienceProps) {
         <p className="min-h-6 text-sm text-muted-foreground">
           {hoveredTrip
             ? `${hoveredTrip.id} · ${hoveredTrip.name} (${hoveredTrip.state})`
-            : "Hover over a zone to see its trip. Use the + and − buttons to zoom in on small states."}
+            : "Pinch or scroll to zoom, drag to move. Hover over a zone to see its trip."}
         </p>
 
         <SelectedTripPanel

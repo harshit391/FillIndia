@@ -81,6 +81,25 @@ describe.skipIf(!url || !key)("Supabase repositories (live)", () => {
     expect((await progress.read(userA)).completed.has("KA-02")).toBe(true);
   });
 
+  it("stores sharing settings, enforces unique handles and finds by token", async ({ skip }) => {
+    // Needs supabase/migrations/20261231000000_sharing.sql; skipped (with a hint) until it has been run.
+    const probe = await client.from("app_users").select("handle").limit(1);
+    if (probe.error) {
+      console.warn(`Skipping live sharing test: ${probe.error.message}. Run 20261231000000_sharing.sql.`);
+      skip();
+    }
+    const handle = `live_test_${Date.now().toString(36)}`.slice(0, 20);
+    const updated = await users.updateSharing(userA, { handle, profilePublic: true, showTrips: false });
+    expect(updated).toMatchObject({ handle, profilePublic: true, showTrips: false, showPhoto: true });
+    expect((await users.findByHandle(handle))?.userId).toBe(userA);
+    await expect(users.updateSharing(userB, { handle })).rejects.toThrow(/taken/);
+
+    const withToken = await users.setShareToken(userA, "live-test-token-" + "x".repeat(27));
+    expect((await users.findByShareToken(withToken.shareToken!))?.userId).toBe(userA);
+    await users.setShareToken(userA, null);
+    expect(await users.findByShareToken(withToken.shareToken!)).toBeNull();
+  });
+
   it("handles concurrent writes and idempotent clears", async () => {
     await Promise.all([1, 2, 3].map(() => progress.markCompleted(userA, "HP-01", new Date())));
     expect((await progress.read(userA)).completed.has("HP-01")).toBe(true);

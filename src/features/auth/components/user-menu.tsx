@@ -1,7 +1,7 @@
 "use client";
 
-import { LogOut } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { LogOut, Share2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { signInHref } from "@/features/auth/services/auth-api";
@@ -29,7 +29,6 @@ function Avatar({ name, picture }: { name: string; picture: string | null }) {
 export function UserMenu() {
   const { user, isLoading, signInAvailable } = useSession();
   const signOut = useSignOut();
-  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -56,7 +55,14 @@ export function UserMenu() {
   if (!user) {
     if (!signInAvailable) return null;
     return (
-      <a href={signInHref(pathname)} className={buttonClasses({ variant: "secondary" })}>
+      <a
+        href={signInHref("/map")}
+        // Come back to the page the user is on (read at click time, so the header needs no URL while rendering).
+        onClick={(event) => {
+          event.currentTarget.href = signInHref(window.location.pathname);
+        }}
+        className={buttonClasses({ variant: "secondary" })}
+      >
         Sign in
       </a>
     );
@@ -82,9 +88,16 @@ export function UserMenu() {
       >
         <p className="truncate font-medium">{user.name}</p>
         <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+        <Link
+          href="/settings/sharing"
+          onClick={() => setOpen(false)}
+          className={buttonClasses({ variant: "secondary", className: "mt-3 w-full" })}
+        >
+          <Share2 className="size-4" aria-hidden /> Share my map
+        </Link>
         <Button
           variant="secondary"
-          className="mt-3 w-full"
+          className="mt-2 w-full"
           onClick={() => signOut.mutate()}
           disabled={signOut.isPending}
         >
