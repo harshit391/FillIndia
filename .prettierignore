@@ -1,0 +1,10 @@
+.next
+node_modules
+data
+src/features/trips/data/catalog.json
+src/features/trip-map/data/india-map.json
+package-lock.json
+.claude
+AGENTS.md
+test-results
+playwright-report

@@ -1,0 +1,179 @@
+import { CalendarDays, ChevronRight, Clock, Compass, MapPin } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
+
+import { TripCompletionToggle } from "@/features/progress/components/trip-completion-toggle";
+import { IndiaMapSvg } from "@/features/trip-map/components/india-map-svg";
+import { getTripZone, padBounds, pathBounds, unionBounds } from "@/features/trip-map/services/map-geometry";
+import { getAllTrips, getTripById, getTripsInState } from "@/features/trips/services/catalog";
+import { PageShell } from "@/shared/components/layout/page-shell";
+import { Card } from "@/shared/components/ui/card";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+import { progressService } from "@/server/services/progress-service";
+
+export function generateStaticParams() {
+  return getAllTrips().map((trip) => ({ tripId: trip.id }));
+}
+
+export async function generateMetadata({ params }: PageProps<"/trips/[tripId]">): Promise<Metadata> {
+  const trip = getTripById((await params).tripId);
+  if (!trip) return { title: "Trip not found" };
+  return {
+    title: `${trip.name} (${trip.id})`,
+    description: `${trip.duration} trip in ${trip.state}: ${trip.experience}`,
+  };
+}
+
+export default async function TripPage({ params }: PageProps<"/trips/[tripId]">) {
+  const trip = getTripById((await params).tripId);
+  if (!trip) notFound();
+
+  const stateTrips = getTripsInState(trip.state);
+  const otherTrips = stateTrips.filter((other) => other.id !== trip.id);
+
+  // Crop the map to this trip's state so the zone is easy to see.
+  const stateBounds = unionBounds(
+    stateTrips.flatMap((stateTrip) => {
+      const zone = getTripZone(stateTrip.id);
+      return zone ? [pathBounds(zone.d)] : [];
+    }),
+  );
+
+  return (
+    <PageShell>
+      <nav aria-label="Breadcrumb" className="mb-4 text-sm">
+        <ol className="flex flex-wrap items-center gap-1 text-muted-foreground">
+          <li>
+            <Link href="/trips" className="hover:text-foreground hover:underline">
+              All trips
+            </Link>
+          </li>
+          <li aria-hidden>
+            <ChevronRight className="size-4" />
+          </li>
+          <li>
+            <Link href={`/trips?q=${encodeURIComponent(trip.state)}`} className="hover:text-foreground hover:underline">
+              {trip.state}
+            </Link>
+          </li>
+          <li aria-hidden>
+            <ChevronRight className="size-4" />
+          </li>
+          <li aria-current="page" className="text-foreground">
+            {trip.id}
+          </li>
+        </ol>
+      </nav>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+        <div className="flex min-w-0 flex-col gap-6">
+          <header className="flex items-start gap-3">
+            <span
+              aria-hidden
+              className="mt-2 size-5 shrink-0 rounded-sm border border-foreground/20"
+              style={{ backgroundColor: trip.color }}
+            />
+            <div className="min-w-0">
+              <p className="text-sm text-muted-foreground">
+                {trip.id} · {trip.state}
+                {trip.isUnionTerritory ? " (Union Territory)" : ""} · {trip.region}
+              </p>
+              <h1 className="mt-1 text-2xl leading-tight font-bold md:text-4xl">{trip.name}</h1>
+            </div>
+          </header>
+
+          <Suspense fallback={<Skeleton className="h-14 w-full rounded-card" />}>
+            <CompletionToggle tripId={trip.id} />
+          </Suspense>
+
+          <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <Fact icon={<Clock className="size-5" aria-hidden />} term="Duration" value={trip.duration} />
+            <Fact
+              icon={<CalendarDays className="size-5" aria-hidden />}
+              term="Best season"
+              value={trip.bestSeason ?? "Check local conditions"}
+            />
+            <Fact
+              icon={<MapPin className="size-5" aria-hidden />}
+              term="Places covered"
+              value={`About ${trip.placesCount}`}
+            />
+          </dl>
+
+          <Card>
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Compass className="size-5 text-primary" aria-hidden /> What to expect
+            </h2>
+            <p className="mt-2">{trip.experience}</p>
+            <h3 className="mt-4 text-sm font-semibold text-muted-foreground">Stops on this circuit</h3>
+            <ol className="mt-2 flex flex-wrap gap-2">
+              {trip.places.map((place, i) => (
+                <li key={place} className="rounded-full bg-muted px-3 py-1 text-sm">
+                  <span className="text-muted-foreground">{i + 1}.</span> {place}
+                </li>
+              ))}
+            </ol>
+          </Card>
+
+          {otherTrips.length > 0 ? (
+            <section aria-labelledby="more-heading">
+              <h2 id="more-heading" className="text-lg font-semibold">
+                More trips in {trip.state}
+              </h2>
+              <ul className="mt-3 flex flex-col divide-y divide-border rounded-card border border-border bg-surface">
+                {otherTrips.map((other) => (
+                  <li key={other.id}>
+                    <Link
+                      href={`/trips/${other.id}`}
+                      className="flex min-h-11 items-center gap-3 px-4 py-2.5 hover:bg-muted"
+                    >
+                      <span
+                        aria-hidden
+                        className="size-3 shrink-0 rounded-sm border border-foreground/20"
+                        style={{ backgroundColor: other.color }}
+                      />
+                      <span className="min-w-0 text-sm">
+                        <span className="font-semibold">{other.id}</span> {other.name}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+
+        <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:self-start">
+          <IndiaMapSvg
+            bounds={padBounds(stateBounds, 0.12, 60)}
+            highlightIds={[trip.id]}
+            label={`Map of ${trip.state} with trip ${trip.id} highlighted`}
+            className="block h-auto max-h-[70vh] w-full rounded-card border border-border"
+          />
+          <Link href="/map" className="text-sm font-medium text-primary hover:underline">
+            Open the full trip map
+          </Link>
+        </aside>
+      </div>
+    </PageShell>
+  );
+}
+
+async function CompletionToggle({ tripId }: { tripId: string }) {
+  const progress = await progressService.getSnapshot();
+  return <TripCompletionToggle tripId={tripId} initialProgress={progress} />;
+}
+
+function Fact({ icon, term, value }: { icon: ReactNode; term: string; value: string }) {
+  return (
+    <Card className="flex items-start gap-3 md:p-4">
+      <span className="text-primary">{icon}</span>
+      <div className="min-w-0">
+        <dt className="text-sm text-muted-foreground">{term}</dt>
+        <dd className="font-medium">{value}</dd>
+      </div>
+    </Card>
+  );
+}

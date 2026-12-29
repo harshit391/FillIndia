@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Components use the semantic names (bg-primary,
+ * text-muted-foreground, rounded-card, ...) so the look can change here
+ * without touching components.
+ */
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-background: #f8fafc;
+  --color-foreground: #0f172a;
+  --color-surface: #ffffff;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #475569;
+  --color-border: #e2e8f0;
+  --color-ring: #0f766e;
+
+  --color-primary: #0f766e;
+  --color-primary-hover: #115e59;
+  --color-primary-foreground: #ffffff;
+  --color-primary-soft: #ccfbf1;
+
+  --color-accent: #c2410c;
+  --color-success: #15803d;
+  --color-success-soft: #dcfce7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+
+  /* Map palette (matches the original Excel/PNG map). */
+  --color-map-sea: #d6e5f2;
+  --color-map-zone: #ffffff;
+  --color-map-zone-stroke: #555555;
+  --color-map-state-border: #000000;
+  --color-map-no-trip: #cdcdcd;
+  --color-map-label: #222222;
+  --color-map-inset: #555555;
+  --color-map-group-label: #1e3c6e;
+  --color-map-selected: #0f172a;
+
+  --radius-card: 1rem;
+  --radius-control: 0.625rem;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
+}
+
+/*
+ * z-index conventions:
+ *   10 sticky in-page panels, 40 site header, 50 mobile navigation, toasts use Sonner's own layer.
+ */
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+@layer components {
+  /* One path per trip zone. Fill is white until the trip is completed. */
+  .trip-zone {
+    fill: var(--color-map-zone);
+    stroke: var(--color-map-zone-stroke);
+    stroke-width: 0.4;
+    cursor: pointer;
+    transition: fill 150ms ease-out;
+  }
+
+  .trip-zone:hover {
+    stroke: var(--color-map-selected);
+    stroke-width: 1;
+  }
+
+  /*
+   * The interactive map is server-rendered once; the client fills completed
+   * zones by generating a rule that lists their data-trip-id values (see
+   * ZoneStateStyles). Each path carries its own --zone-color.
+   */
+  .trip-zone[data-highlight] {
+    fill: var(--zone-color);
+  }
+
+  .trip-zone[data-highlight],
+  .trip-zone[data-selected] {
+    stroke: var(--color-map-selected);
+    stroke-width: 2;
+  }
+
+  .trip-label {
+    fill: var(--color-map-label);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+    user-select: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
