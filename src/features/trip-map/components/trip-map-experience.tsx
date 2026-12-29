@@ -3,6 +3,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { SignInPrompt } from "@/features/auth/components/sign-in-prompt";
+import { useSession } from "@/features/auth/hooks/use-session";
 import { ProgressSummary } from "@/features/progress/components/progress-summary";
 import { useTripProgress } from "@/features/progress/hooks/use-progress";
 import { SelectedTripPanel } from "@/features/trip-map/components/selected-trip-panel";
@@ -24,12 +26,16 @@ const NO_TRIPS: ReadonlySet<string> = new Set();
  * Keeps the map and checklist in sync. Both read the same completed-trip set
  * and change it through the same mutation, so they can never disagree.
  *
- * Progress is fetched in the browser so this whole page (including the large
- * map SVG) can be prerendered and cached; zones fill in once it arrives.
+ * The session and progress are fetched in the browser so this whole page
+ * (including the large map SVG) can be prerendered and cached; zones fill in
+ * once they arrive. Signed-out visitors can explore but not tick trips.
  */
 export function TripMapExperience({ trips, map }: TripMapExperienceProps) {
-  const progress = useTripProgress();
-  const ready = progress.isReady;
+  const session = useSession();
+  const progress = useTripProgress({ userId: session.user?.id ?? null });
+  const signedOut = !session.isLoading && !session.user;
+  // Editable once the signed-in user's progress has loaded.
+  const ready = progress.isReady && session.user !== null;
   const completedIds = progress.completedIds ?? NO_TRIPS;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -70,7 +76,9 @@ export function TripMapExperience({ trips, map }: TripMapExperienceProps) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="flex min-w-0 flex-col gap-4">
-        {progress.isError ? (
+        <SignInPrompt />
+
+        {signedOut ? null : progress.isError ? (
           <div
             role="alert"
             className="flex flex-col gap-3 rounded-card border border-danger bg-danger-soft p-4 text-sm md:flex-row md:items-center md:justify-between"
@@ -82,7 +90,7 @@ export function TripMapExperience({ trips, map }: TripMapExperienceProps) {
               {progress.isFetching ? "Retrying…" : "Try again"}
             </Button>
           </div>
-        ) : ready ? (
+        ) : progress.isReady ? (
           <ProgressSummary completed={completedIds.size} total={trips.length} />
         ) : (
           <div role="status" aria-label="Loading your progress" className="flex flex-col gap-2">

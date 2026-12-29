@@ -9,8 +9,10 @@
  *   npm run data:import
  *
  * Rows whose Status is "Completed" in the tracker are also merged into the
- * progress store (data/progress.json) without overwriting existing entries.
+ * local file progress store (data/progress.json) without overwriting existing
+ * entries. With PROGRESS_STORE=supabase they are skipped: tick them in the app.
  */
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import readExcelFile from "read-excel-file/node";
@@ -19,7 +21,10 @@ const ROOT = process.cwd();
 const TRACKER = path.join(ROOT, "data-source", "India_Exploration_Master_Tracker.xlsx");
 const COLOURS = path.join(ROOT, "data-source", "India_Trip_Map_Colour_List.xlsx");
 const CATALOG_OUT = path.join(ROOT, "src", "features", "trips", "data", "catalog.json");
+// Pick up PROGRESS_STORE / PROGRESS_FILE_PATH from .env.local like the app does.
+if (existsSync(path.join(ROOT, ".env.local"))) process.loadEnvFile(path.join(ROOT, ".env.local"));
 const PROGRESS_FILE = path.resolve(ROOT, process.env.PROGRESS_FILE_PATH ?? "data/progress.json");
+const USES_SUPABASE = process.env.PROGRESS_STORE === "supabase";
 
 const TRIP_ID = /^[A-Z]{2,3}-\d{2}$/;
 const HEX = /^#[0-9A-F]{6}$/;
@@ -135,6 +140,13 @@ async function writeJsonAtomic(file, data) {
 
 async function seedProgress(completed) {
   if (completed.length === 0) return 0;
+  if (USES_SUPABASE) {
+    console.warn(
+      `${completed.length} trips are marked Completed in Excel, but progress is stored in Supabase. ` +
+        "They were not imported; tick them in the app.",
+    );
+    return 0;
+  }
   let store = { version: 1, updatedAt: new Date().toISOString(), completed: {} };
   try {
     store = JSON.parse(await readFile(PROGRESS_FILE, "utf8"));

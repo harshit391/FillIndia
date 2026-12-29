@@ -5,13 +5,18 @@ import { Button, ButtonLink } from "@/shared/components/ui/button";
 
 const fieldClasses = "h-11 w-full rounded-control border border-border bg-surface px-3 text-base md:text-sm";
 
-type TripFiltersProps = { search: TripSearch; regions: readonly string[] };
+type TripFiltersProps = {
+  search: TripSearch;
+  regions: readonly string[];
+  /** The Done / Not done filter needs a signed-in user. */
+  showStatus: boolean;
+};
 
 /**
  * Plain GET form: filters live in the URL, so results are shareable and
  * bookmarkable, and it works before (or without) JavaScript.
  */
-export function TripFilters({ search, regions }: TripFiltersProps) {
+export function TripFilters({ search, regions, showStatus }: TripFiltersProps) {
   return (
     <form
       action="/trips"
@@ -54,16 +59,18 @@ export function TripFilters({ search, regions }: TripFiltersProps) {
         </select>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="trip-status" className="text-sm font-medium">
-          Status
-        </label>
-        <select id="trip-status" name="status" defaultValue={search.status} className={fieldClasses}>
-          <option value="all">All trips</option>
-          <option value="remaining">Not done yet</option>
-          <option value="completed">Done</option>
-        </select>
-      </div>
+      {showStatus ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="trip-status" className="text-sm font-medium">
+            Status
+          </label>
+          <select id="trip-status" name="status" defaultValue={search.status} className={fieldClasses}>
+            <option value="all">All trips</option>
+            <option value="remaining">Not done yet</option>
+            <option value="completed">Done</option>
+          </select>
+        </div>
+      ) : null}
 
       <div className="flex gap-2 md:col-span-2 lg:col-span-1">
         <Button type="submit" className="flex-1 lg:flex-none">

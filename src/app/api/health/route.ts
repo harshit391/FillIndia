@@ -1,10 +1,14 @@
-import { logger } from "@/server/lib/logger";
-import { progressService } from "@/server/services/progress-service";
+import { connection } from "next/server";
 
-/** GET /api/health: liveness plus a read check of the progress store. */
+import { logger } from "@/server/lib/logger";
+import { defaultRepositories } from "@/server/services/progress-service";
+
+/** GET /api/health: liveness plus a read check of the user/progress store. */
 export async function GET() {
+  // Always check live; never prerender this at build time.
+  await connection();
   try {
-    await progressService.getSnapshot();
+    await defaultRepositories().users.count();
     return Response.json(
       { status: "ok", checks: { progressStore: "ok" } },
       { headers: { "Cache-Control": "no-store" } },

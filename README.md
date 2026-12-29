@@ -2,7 +2,9 @@
 
 A travel tracker for exploring India one short trip at a time. The catalogue has **407 two- and three-day trips** across all 28 states and 8 union territories. Each trip is a zone on an SVG map of India: tick a trip as done and its zone fills with that trip's colour.
 
-- **Overview** (`/`): overall progress and progress by region.
+Anyone can explore the map and the trips. **Sign in with Google** to tick off trips. Each account has its own private progress.
+
+- **Overview** (`/`): your overall progress and progress by region.
 - **Trip map** (`/map`): the interactive map next to a checklist grouped by state, with search and a To do / Done filter. Clicking a zone toggles it (with Undo), and hovering shows the trip name. Zoom buttons help with small states.
 - **All trips** (`/trips`): filter by region, status, or a search term (for example "tea" or "forts"). Filters are kept in the URL.
 - **Trip detail** (`/trips/KA-02`): duration, best season, stops, a cropped map of the state with the trip highlighted, and a completion toggle.
@@ -16,17 +18,18 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-Progress is saved to `data/progress.json` (created on first use, git-ignored).
+Without any configuration the site runs with sign-in turned off: you can browse everything, but nothing can be saved. To sign in locally, set up Google sign-in (see [Setup](#setup)). Users and progress can live in a local file (`PROGRESS_STORE=file`, `data/progress.json`, git-ignored). Deployments use Supabase.
 
 ## Data: Excel is the source, JSON is the database
 
-| File                                                | Role                                                                     |
-| --------------------------------------------------- | ------------------------------------------------------------------------ |
-| `data-source/India_Exploration_Master_Tracker.xlsx` | Trip catalogue: region, state, circuit, places, duration, season         |
-| `data-source/India_Trip_Map_Colour_List.xlsx`       | Each trip's map colour                                                   |
-| `src/features/trips/data/catalog.json`              | **Generated** from the two workbooks. Do not edit by hand                |
-| `src/features/trip-map/data/india-map.json`         | Map geometry: trip outlines, state borders, label positions, inset boxes |
-| `data/progress.json`                                | Completed trips (runtime data, written by the app)                       |
+| File                                                 | Role                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| `data-source/India_Exploration_Master_Tracker.xlsx`  | Trip catalogue: region, state, circuit, places, duration, season         |
+| `data-source/India_Trip_Map_Colour_List.xlsx`        | Each trip's map colour                                                   |
+| `src/features/trips/data/catalog.json`               | **Generated** from the two workbooks. Do not edit by hand                |
+| `src/features/trip-map/data/india-map.json`          | Map geometry: trip outlines, state borders, label positions, inset boxes |
+| Supabase tables `app_users`, `user_trip_completions` | Accounts and each account's completed trips (deployments)                |
+| `data/progress.json`                                 | Accounts and progress when running locally with the file store           |
 
 After editing the workbooks, regenerate the catalogue:
 
@@ -34,7 +37,7 @@ After editing the workbooks, regenerate the catalogue:
 npm run data:import
 ```
 
-The import validates every row (ID format, colour, places count, duplicates) and fails with row numbers if something is wrong. Rows whose **Status** is `Completed` in the tracker are also merged into `data/progress.json`. Existing progress is never overwritten.
+The import validates every row (ID format, colour, places count, duplicates) and fails with row numbers if something is wrong. Rows whose **Status** is `Completed` in the tracker are also merged into `data/progress.json` (file store only). They belong to no account until the first account signs in and adopts them. With Supabase, tick them in the app. Existing progress is never overwritten.
 
 To add or change a trip, keep the Excel row and the map geometry in step: the trip needs an outline in `india-map.json` with the same ID. `npm test` checks that the two files match.
 
@@ -51,14 +54,58 @@ To add or change a trip, keep the Excel row and the map geometry in step: the tr
 | `npm run test:e2e`                | Browser tests (Playwright; run `npm run build` first) |
 | `npm run data:import`             | Regenerate the catalogue from Excel                   |
 
+## Setup
+
+### 1. Supabase (database)
+
+1. In the Supabase dashboard open **SQL Editor → New query** and run each file in `supabase/migrations/` in order: first `20261229000000_trip_completions.sql`, then `20261230000000_google_users.sql`. They create the tables with Row Level Security on and no public access. Only the app server, using the secret key, can read or write them.
+2. In **Project Settings → API Keys**, copy the project URL and a **secret** key (`sb_secret_…`). Do not use the publishable key.
+
+### 2. Google sign-in
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), select or create a project, configure the **OAuth consent screen** (app name "FillIndia", scopes `openid`, `email`, `profile`), and publish it so any Google account can sign in.
+2. Go to **Credentials → Create credentials → OAuth client ID**, choose **Web application**, and add these **Authorized redirect URIs**:
+   - `http://localhost:3000/api/auth/callback`
+   - `https://fillindia.vercel.app/api/auth/callback` (your production URL)
+3. Copy the client ID and client secret.
+
+### 3. Environment variables
+
+Put these in `.env.local` for local development, and add the same values in **Vercel → Project → Settings → Environment Variables** (with `APP_URL` set to the production URL there). Then redeploy.
+
+```bash
+APP_URL=http://localhost:3000
+GOOGLE_CLIENT_ID=....apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=...
+SESSION_SECRET=<32+ random characters: openssl rand -base64 48>
+PROGRESS_STORE=supabase
+SUPABASE_URL=https://<your-project>.supabase.co
+SUPABASE_SECRET_KEY=sb_secret_...
+```
+
+A production build (`npm run build`, and Vercel) **fails on purpose** if the Google or session variables are missing, so a deployment can never go live with sign-in broken.
+
+### 4. Check it
+
+`/api/health` should return `{"status":"ok"}`. Click **Sign in**, choose your Google account, and you should come back to the page you started on, signed in.
+
+With `.env.local` set up, `npm test` also runs a live check against your Supabase project. It creates two throwaway accounts (Google IDs `fillindia-live-test-…`) and deletes them afterwards, together with their progress.
+
 ## Environment
 
-All variables are optional and server-only. See `.env.example`.
+All variables are server-only. See `.env.example`.
 
-| Variable             | Default              | Purpose                            |
-| -------------------- | -------------------- | ---------------------------------- |
-| `PROGRESS_FILE_PATH` | `data/progress.json` | Where progress is stored           |
-| `LOG_LEVEL`          | `info`               | `debug`, `info`, `warn` or `error` |
+| Variable               | Default                 | Purpose                                                        |
+| ---------------------- | ----------------------- | -------------------------------------------------------------- |
+| `APP_URL`              | `http://localhost:3000` | Public site URL, used for the Google redirect URI              |
+| `GOOGLE_CLIENT_ID`     |                         | Google OAuth client ID (required in production)                |
+| `GOOGLE_CLIENT_SECRET` |                         | Google OAuth client secret (required in production)            |
+| `SESSION_SECRET`       |                         | Signs session cookies, 32+ characters (required in production) |
+| `PROGRESS_STORE`       | `file`                  | `supabase` for deployments, `file` for a local JSON file       |
+| `SUPABASE_URL`         |                         | Supabase project URL (required when `PROGRESS_STORE=supabase`) |
+| `SUPABASE_SECRET_KEY`  |                         | Supabase secret key (required when `PROGRESS_STORE=supabase`)  |
+| `PROGRESS_FILE_PATH`   | `data/progress.json`    | File store location                                            |
+| `LOG_LEVEL`            | `info`                  | `debug`, `info`, `warn` or `error`                             |
 
 ## Running in production
 
@@ -67,21 +114,23 @@ npm run build
 npm run start        # http://localhost:3000
 ```
 
-`/api/health` reports whether the server is up and the progress store is readable.
+`/api/health` reports whether the server is up and the progress store is reachable.
 
-**Important assumptions:**
+**Accounts.** Sign-in uses Google (OAuth authorization code flow with PKCE). After Google confirms who you are, the server sets a signed, httpOnly session cookie for 30 days, and **Sign out** clears it. Rotating `SESSION_SECRET` signs everyone out. Each account sees and changes only its own progress. The user ID always comes from the verified session, never from the request.
 
-- **Single user, no login.** Anyone who can reach the site can change progress. Run it privately (locally, on a home server, or behind your host's access control) until authentication is added.
-- **Single instance.** The JSON file store serialises writes within one process. Do not run several replicas against the same file. See [ARCHITECTURE.md](ARCHITECTURE.md) for moving to a database.
-- Serverless hosts with read-only or ephemeral file systems (for example Vercel) cannot persist `data/progress.json`. Run it on a machine or VM with a persistent disk, or switch to a database first.
+The file store (`PROGRESS_STORE=file`) only works on a single server with a persistent disk. It does not work on Vercel; use Supabase there.
 
 ## API
 
-| Method | Path                    | Body                    | Result                                                |
-| ------ | ----------------------- | ----------------------- | ----------------------------------------------------- |
-| `GET`  | `/api/progress`         |                         | `{ data: { completedTripIds, updatedAt } }`           |
-| `GET`  | `/api/progress/:tripId` |                         | `{ data: { tripId, completed, completedAt } }`        |
-| `PUT`  | `/api/progress/:tripId` | `{ "completed": true }` | `{ data: { tripId, completed, completedAt } }`        |
-| `GET`  | `/api/health`           |                         | `{ status, checks }` (503 if the store is unreadable) |
+| Method | Path                    | Body                    | Result                                                                 |
+| ------ | ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `GET`  | `/api/auth/login`       | `?returnTo=/map`        | Redirects to Google sign-in                                            |
+| `GET`  | `/api/auth/callback`    |                         | Google redirects here; signs in and returns to `returnTo`              |
+| `GET`  | `/api/auth/session`     |                         | `{ data: { user, signInAvailable } }` (`user` is null when signed out) |
+| `POST` | `/api/auth/logout`      |                         | Signs out (clears the session cookie)                                  |
+| `GET`  | `/api/progress`         |                         | `{ data: { completedTripIds, updatedAt } }` for the signed-in user     |
+| `GET`  | `/api/progress/:tripId` |                         | `{ data: { tripId, completed, completedAt } }`                         |
+| `PUT`  | `/api/progress/:tripId` | `{ "completed": true }` | `{ data: { tripId, completed, completedAt } }`                         |
+| `GET`  | `/api/health`           |                         | `{ status, checks }` (503 if the store is unreachable)                 |
 
-Errors use the same shape, `{ error: { code, message } }`, with 400, 403, 404, 413, 415 or 500. `PUT` is idempotent. Marking a trip done twice keeps the first completion time.
+The progress endpoints need a signed-in session and return 401 otherwise. Errors use the same shape, `{ error: { code, message } }`, with 400, 401, 403, 404, 413, 415, 500 or 503 (database unreachable). `PUT` is idempotent. Marking a trip done twice keeps the first completion time.

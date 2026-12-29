@@ -1,51 +1,89 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { JsonFileProgressRepository } from "@/server/repositories/progress-repository";
+import { alice, bob, sessionCookie, useTempStore } from "./support/session";
 
-// Point the service's shared repository at a temp file before the routes load.
-let dir: string;
+// Route handlers call connection() to opt out of prerendering; outside Next.js
+// there is no request scope, so make it a no-op here.
+vi.mock("next/server", () => ({ connection: async () => {} }));
+
+let cleanUp: () => Promise<void>;
+let aliceCookie: string;
+let bobCookie: string;
+
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "fillindia-api-"));
-  (globalThis as { progressRepository?: unknown }).progressRepository = new JsonFileProgressRepository(
-    path.join(dir, "progress.json"),
-  );
+  ({ cleanUp } = await useTempStore());
+  aliceCookie = await sessionCookie(alice);
+  bobCookie = await sessionCookie(bob);
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterAll(async () => {
-  await rm(dir, { recursive: true, force: true });
+  await cleanUp();
   vi.restoreAllMocks();
 });
 
 const listRoute = () => import("@/app/api/progress/route");
 const tripRoute = () => import("@/app/api/progress/[tripId]/route");
 
+const BASE = "http://localhost:3000";
+
 function put(tripId: string, body: unknown, headers: Record<string, string> = {}) {
-  return new Request(`http://localhost:3000/api/progress/${tripId}`, {
+  return new Request(`${BASE}/api/progress/${tripId}`, {
     method: "PUT",
-    headers: { "content-type": "application/json", host: "localhost:3000", ...headers },
+    headers: { "content-type": "application/json", host: "localhost:3000", cookie: aliceCookie, ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
 
+const list = (cookie?: string) => new Request(`${BASE}/api/progress`, { headers: cookie ? { cookie } : {} });
+
 const ctx = (tripId: string) => ({ params: Promise.resolve({ tripId }) });
 
+describe("signed out", () => {
+  it("cannot read or change progress", async () => {
+    const { GET } = await listRoute();
+    expect((await GET(list())).status).toBe(401);
+
+    const { PUT } = await tripRoute();
+    const res = await PUT(put("KA-02", { completed: true }, { cookie: "" }), ctx("KA-02"));
+    expect(res.status).toBe(401);
+    expect((await res.json()).error.code).toBe("unauthorized");
+  });
+
+  it("rejects a forged session cookie", async () => {
+    const { GET } = await listRoute();
+    const forged = aliceCookie.slice(0, -4) + "AAAA";
+    expect((await GET(list(forged))).status).toBe(401);
+  });
+});
+
 describe("PUT /api/progress/:tripId", () => {
-  it("marks a trip completed and is reflected in GET /api/progress", async () => {
+  it("marks a trip completed for the signed-in user", async () => {
     const { PUT } = await tripRoute();
     const res = await PUT(put("KA-02", { completed: true }), ctx("KA-02"));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const { data } = await res.json();
-    expect(data).toMatchObject({ tripId: "KA-02", completed: true });
+    expect((await res.json()).data).toMatchObject({ tripId: "KA-02", completed: true });
 
     const { GET } = await listRoute();
-    const list = await (await GET(new Request("http://localhost:3000/api/progress"))).json();
-    expect(list.data.completedTripIds).toEqual(["KA-02"]);
+    const body = await (await GET(list(aliceCookie))).json();
+    expect(body.data.completedTripIds).toEqual(["KA-02"]);
+  });
+
+  it("keeps each user's progress separate", async () => {
+    const { PUT } = await tripRoute();
+    await PUT(put("GA-02", { completed: true }, { cookie: bobCookie }), ctx("GA-02"));
+
+    const { GET } = await listRoute();
+    const aliceIds = (await (await GET(list(aliceCookie))).json()).data.completedTripIds;
+    const bobIds = (await (await GET(list(bobCookie))).json()).data.completedTripIds;
+    expect(aliceIds).toEqual(["KA-02"]);
+    expect(bobIds).toEqual(["GA-02"]);
+
+    // Bob un-ticking KA-02 does not touch Alice's KA-02.
+    await PUT(put("KA-02", { completed: false }, { cookie: bobCookie }), ctx("KA-02"));
+    expect((await (await GET(list(aliceCookie))).json()).data.completedTripIds).toEqual(["KA-02"]);
   });
 
   it("is idempotent", async () => {
@@ -59,7 +97,7 @@ describe("PUT /api/progress/:tripId", () => {
     ["an invalid id", "../etc", { completed: true }, {}, 400, "bad_request"],
     ["an unknown trip", "ZZ-99", { completed: true }, {}, 404, "not_found"],
     ["a wrong body shape", "KA-02", { completed: "yes" }, {}, 400, "bad_request"],
-    ["extra fields", "KA-02", { completed: true, admin: true }, {}, 400, "bad_request"],
+    ["extra fields", "KA-02", { completed: true, userId: bob.id }, {}, 400, "bad_request"],
     ["malformed JSON", "KA-02", "{", {}, 400, "bad_request"],
     [
       "a non-JSON content type",
@@ -80,7 +118,7 @@ describe("PUT /api/progress/:tripId", () => {
 
   it("accepts a same-origin browser request", async () => {
     const { PUT } = await tripRoute();
-    const res = await PUT(put("GA-01", { completed: true }, { origin: "http://localhost:3000" }), ctx("GA-01"));
+    const res = await PUT(put("GA-01", { completed: true }, { origin: BASE }), ctx("GA-01"));
     expect(res.status).toBe(200);
   });
 });

@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 
+import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
 import { RegionProgressGrid, RegionProgressGridSkeleton } from "@/features/progress/components/region-progress-grid";
 import { computeProgressStats } from "@/features/progress/utils/progress-stats";
 import { getAllTrips, getStates } from "@/features/trips/services/catalog";
 import { PageShell } from "@/shared/components/layout/page-shell";
 import { ButtonLink } from "@/shared/components/ui/button";
 import { Card } from "@/shared/components/ui/card";
+import { getCurrentUser } from "@/server/auth/session";
 import { progressService } from "@/server/services/progress-service";
 
 const STEPS = [
@@ -16,7 +18,7 @@ const STEPS = [
   },
   {
     title: "Fill in the map",
-    body: "Tick it off and the zone fills with its colour. Your progress is saved on this server.",
+    body: "Sign in with Google, tick it off, and the zone fills with its colour. Your map is private to you.",
   },
 ];
 
@@ -72,8 +74,22 @@ export default function HomePage() {
   );
 }
 
-/** Reads progress at request time; everything else on the page is prerendered. */
+/** Reads the signed-in user's progress at request time; everything else on the page is prerendered. */
 async function ProgressSection() {
-  const { completedTripIds } = await progressService.getSnapshot();
+  const user = await getCurrentUser();
+  if (!user) {
+    return (
+      <Card className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <p className="font-semibold">Track your own India map</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Sign in with Google to tick off trips. Your progress is private to your account.
+          </p>
+        </div>
+        <GoogleSignInButton returnTo="/" />
+      </Card>
+    );
+  }
+  const { completedTripIds } = await progressService.getSnapshot(user.id);
   return <RegionProgressGrid stats={computeProgressStats(getAllTrips(), new Set(completedTripIds))} />;
 }

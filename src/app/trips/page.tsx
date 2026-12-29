@@ -9,6 +9,7 @@ import { parseTripSearch, searchTrips, tripSearchHref, type TripSearch } from "@
 import { PageHeader, PageShell } from "@/shared/components/layout/page-shell";
 import { buttonClasses } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
+import { getCurrentUser } from "@/server/auth/session";
 import { progressService } from "@/server/services/progress-service";
 
 export const metadata: Metadata = {
@@ -33,16 +34,20 @@ export default function TripsPage({ searchParams }: PageProps<"/trips">) {
 async function TripResults({ searchParams }: { searchParams: PageProps<"/trips">["searchParams"] }) {
   const search = parseTripSearch(await searchParams);
   const regions = getRegions();
-  // Ignore an unknown region rather than showing an empty page.
-  const effectiveSearch: TripSearch = regions.includes(search.region) ? search : { ...search, region: "" };
+  const user = await getCurrentUser();
+  // Ignore an unknown region (and, when signed out, the status filter) rather than showing an empty page.
+  const effectiveSearch: TripSearch = {
+    ...search,
+    region: regions.includes(search.region) ? search.region : "",
+    status: user ? search.status : "all",
+  };
 
-  const { completedTripIds } = await progressService.getSnapshot();
-  const completedIds = new Set(completedTripIds);
+  const completedIds = new Set(user ? (await progressService.getSnapshot(user.id)).completedTripIds : []);
   const result = searchTrips(getAllTrips(), completedIds, effectiveSearch);
 
   return (
     <div className="flex flex-col gap-6">
-      <TripFilters search={effectiveSearch} regions={regions} />
+      <TripFilters search={effectiveSearch} regions={regions} showStatus={user !== null} />
 
       <p className="text-sm text-muted-foreground" role="status">
         {result.totalMatches === 0

@@ -7,9 +7,24 @@ type Fields = Record<string, unknown>;
 
 const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
-function serializeError(error: unknown) {
+type SerializedError = { name?: string; code?: string; message: string; stack?: string; cause?: SerializedError };
+
+/** Name, code and message (plus the cause chain) so failures are diagnosable. Never request data or secrets. */
+function serializeError(error: unknown, depth = 0): SerializedError {
   if (error instanceof Error) {
-    return { name: error.name, message: error.message, stack: env.NODE_ENV === "production" ? undefined : error.stack };
+    const code = (error as { code?: unknown }).code;
+    return {
+      name: error.name,
+      ...(typeof code === "string" ? { code } : {}),
+      message: error.message,
+      stack: env.NODE_ENV === "production" ? undefined : error.stack,
+      ...(error.cause !== undefined && depth < 3 ? { cause: serializeError(error.cause, depth + 1) } : {}),
+    };
+  }
+  // Supabase/PostgREST errors are plain objects: { code, message, details, hint }.
+  if (error && typeof error === "object" && "message" in error) {
+    const { code, message } = error as { code?: unknown; message: unknown };
+    return { ...(typeof code === "string" ? { code } : {}), message: String(message) };
   }
   return { message: String(error) };
 }

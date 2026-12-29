@@ -4,10 +4,11 @@ import { useTripProgress } from "@/features/progress/hooks/use-progress";
 import type { ProgressSnapshot } from "@/features/progress/schemas/progress";
 import { cn } from "@/shared/lib/cn";
 
-type TripCompletionToggleProps = { tripId: string; initialProgress: ProgressSnapshot };
+type TripCompletionToggleProps = { tripId: string; userId: string; initialProgress: ProgressSnapshot };
 
-export function TripCompletionToggle({ tripId, initialProgress }: TripCompletionToggleProps) {
-  const { completedIds, setCompletion } = useTripProgress(initialProgress);
+/** Completion checkbox for a signed-in user (the page shows a sign-in prompt otherwise). */
+export function TripCompletionToggle({ tripId, userId, initialProgress }: TripCompletionToggleProps) {
+  const { completedIds, setCompletion } = useTripProgress({ userId, initial: initialProgress });
   // Always defined here because initialProgress seeds the query.
   const completed = completedIds?.has(tripId) ?? false;
 

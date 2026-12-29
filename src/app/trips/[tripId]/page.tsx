@@ -11,6 +11,8 @@ import { getAllTrips, getTripById, getTripsInState } from "@/features/trips/serv
 import { PageShell } from "@/shared/components/layout/page-shell";
 import { Card } from "@/shared/components/ui/card";
 import { Skeleton } from "@/shared/components/ui/skeleton";
+import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
+import { getCurrentUser } from "@/server/auth/session";
 import { progressService } from "@/server/services/progress-service";
 
 export function generateStaticParams() {
@@ -162,8 +164,17 @@ export default async function TripPage({ params }: PageProps<"/trips/[tripId]">)
 }
 
 async function CompletionToggle({ tripId }: { tripId: string }) {
-  const progress = await progressService.getSnapshot();
-  return <TripCompletionToggle tripId={tripId} initialProgress={progress} />;
+  const user = await getCurrentUser();
+  if (!user) {
+    return (
+      <Card className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:p-4">
+        <p className="text-sm text-muted-foreground">Sign in to mark this trip as done on your map.</p>
+        <GoogleSignInButton returnTo={`/trips/${tripId}`} />
+      </Card>
+    );
+  }
+  const progress = await progressService.getSnapshot(user.id);
+  return <TripCompletionToggle tripId={tripId} userId={user.id} initialProgress={progress} />;
 }
 
 function Fact({ icon, term, value }: { icon: ReactNode; term: string; value: string }) {

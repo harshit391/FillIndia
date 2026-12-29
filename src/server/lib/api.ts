@@ -3,17 +3,29 @@ import "server-only";
 import { z } from "zod";
 
 import { logger } from "@/server/lib/logger";
+import { ProgressStoreUnavailableError } from "@/server/repositories/progress-repository";
 
 export type ApiErrorCode =
-  "bad_request" | "forbidden" | "not_found" | "payload_too_large" | "unsupported_media_type" | "internal_error";
+  | "bad_request"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "payload_too_large"
+  | "unsupported_media_type"
+  | "too_many_requests"
+  | "internal_error"
+  | "service_unavailable";
 
 const STATUS: Record<ApiErrorCode, number> = {
   bad_request: 400,
+  unauthorized: 401,
   forbidden: 403,
   not_found: 404,
   payload_too_large: 413,
   unsupported_media_type: 415,
+  too_many_requests: 429,
   internal_error: 500,
+  service_unavailable: 503,
 };
 
 /** An error that is safe to show to API clients. */
@@ -29,8 +41,11 @@ export class ApiError extends Error {
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-export function jsonOk<T>(data: T, requestId: string, status = 200): Response {
-  return Response.json({ data }, { status, headers: { ...NO_STORE, "X-Request-Id": requestId } });
+export function jsonOk<T>(data: T, requestId: string, init: { status?: number; headers?: HeadersInit } = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set("Cache-Control", "no-store");
+  headers.set("X-Request-Id", requestId);
+  return Response.json({ data }, { status: init.status ?? 200, headers });
 }
 
 function jsonError(code: ApiErrorCode, message: string, requestId: string): Response {
@@ -65,6 +80,10 @@ export async function handleApiRequest(request: Request, event: string, handler:
     if (error instanceof ApiError) {
       logger.warn(event, { requestId, method: request.method, status: STATUS[error.code], errorCode: error.code });
       return jsonError(error.code, error.message, requestId);
+    }
+    if (error instanceof ProgressStoreUnavailableError) {
+      logger.error(event, { requestId, method: request.method, status: 503, durationMs: elapsed(started), error });
+      return jsonError("service_unavailable", "Couldn't reach the database. Please try again in a moment.", requestId);
     }
     logger.error(event, { requestId, method: request.method, status: 500, durationMs: elapsed(started), error });
     return jsonError("internal_error", "Something went wrong. Please try again.", requestId);
@@ -111,7 +130,8 @@ export async function readJsonBody<T>(request: Request, schema: z.ZodType<T>): P
   return result.data;
 }
 
-function assertSameOrigin(request: Request) {
+/** Rejects cross-origin browser requests. Also used by mutations without a body. */
+export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   // Non-browser clients (curl, scripts) do not send Origin.
   if (!origin) return;
