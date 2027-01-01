@@ -153,6 +153,28 @@ export class SupabaseUserRepository implements UserRepository {
     if (error) throw new ProgressStoreUnavailableError("user_set_google_sub", error);
   }
 
+  async getPlan(userId: string): Promise<string[] | null> {
+    const { data, error } = await this.client.from(TABLE).select("travel_plan").eq("id", userId).limit(1);
+    if (error) throw new ProgressStoreUnavailableError("plan_get", error);
+    return this.planFrom("plan_get", data);
+  }
+
+  async setPlan(userId: string, tripIds: readonly string[]): Promise<string[] | null> {
+    const { data, error } = await this.client
+      .from(TABLE)
+      .update({ travel_plan: tripIds })
+      .eq("id", userId)
+      .select("travel_plan");
+    if (error) throw new ProgressStoreUnavailableError("plan_set", error);
+    return this.planFrom("plan_set", data);
+  }
+
+  private planFrom(operation: string, data: unknown): string[] | null {
+    const rows = z.array(z.object({ travel_plan: z.array(z.string()) })).safeParse(data ?? []);
+    if (!rows.success) throw new ProgressStoreUnavailableError(operation, rows.error);
+    return rows.data[0]?.travel_plan ?? null;
+  }
+
   private async findOne(operation: string, column: string, value: string): Promise<SharingRecord | null> {
     const { data, error } = await this.client.from(TABLE).select(SHARING_COLUMNS).eq(column, value).limit(1);
     if (error) throw new ProgressStoreUnavailableError(operation, error);

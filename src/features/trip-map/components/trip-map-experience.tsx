@@ -128,6 +128,7 @@ export function TripMapExperience({ trips, map }: TripMapExperienceProps) {
           disabled={!ready}
           completed={selectedTrip ? completedIds.has(selectedTrip.id) : false}
           onToggle={toggle}
+          userId={session.user?.id ?? null}
         />
       </div>
 

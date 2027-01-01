@@ -1,14 +1,19 @@
 import { TripIdSchema } from "@/features/trips/schemas/trip";
 
-const SCOPE = '[data-map="interactive"] .trip-zone';
+/** Values of `data-map` on the element wrapping a map the client colours in. */
+export type MapScope = "interactive" | "trip";
 
 /**
  * Builds the CSS that fills completed zones and outlines the selected one on
- * the interactive map. IDs are validated before they reach the stylesheet, so
- * an unexpected value can never inject CSS.
+ * the map inside `[data-map=scope]`. IDs are validated before they reach the
+ * stylesheet, so an unexpected value can never inject CSS.
  */
-export function zoneStateCss(completedIds: Iterable<string>, selectedId: string | null): string {
-  const selector = (id: string) => `${SCOPE}[data-trip-id="${id}"]`;
+export function zoneStateCss(
+  completedIds: Iterable<string>,
+  selectedId: string | null,
+  scope: MapScope = "interactive",
+): string {
+  const selector = (id: string) => `[data-map="${scope}"] .trip-zone[data-trip-id="${id}"]`;
   const isSafe = (id: string) => TripIdSchema.safeParse(id).success;
 
   const rules: string[] = [];

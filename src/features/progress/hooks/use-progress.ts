@@ -27,7 +27,8 @@ function withTrip(
 }
 
 type PendingChange = { completed: boolean; version: number };
-type Variables = { tripId: string; completed: boolean; version: number };
+/** A progress change in flight (other components on the page read these with `useMutationState`). */
+export type ProgressChange = { tripId: string; completed: boolean; version: number };
 
 /**
  * The signed-in user's completed trips plus a way to change them. Nothing is
@@ -58,7 +59,7 @@ export function useTripProgress({ userId, initial }: { userId: string | null; in
 
   const mutation = useMutation({
     mutationKey: progressKeys.update,
-    mutationFn: ({ tripId, completed }: Variables) => updateTripProgress(tripId, completed),
+    mutationFn: ({ tripId, completed }: ProgressChange) => updateTripProgress(tripId, completed),
     onSuccess: (result) => {
       queryClient.setQueryData<ProgressSnapshot>(queryKey, (old) => withTrip(old, result.tripId, result.completed));
     },

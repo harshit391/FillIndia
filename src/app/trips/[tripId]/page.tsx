@@ -4,8 +4,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
+import { AddToPlan } from "@/features/plan/components/add-to-plan";
 import { TripItinerary } from "@/features/trips/components/trip-itinerary";
 import { TripCompletionToggle } from "@/features/progress/components/trip-completion-toggle";
+import { CompletedZoneStyles } from "@/features/trip-map/components/completed-zone-styles";
 import { IndiaMapSvg } from "@/features/trip-map/components/india-map-svg";
 import { getTripZone, padBounds, pathBounds, unionBounds } from "@/features/trip-map/services/map-geometry";
 import { getAllTrips, getTripById, getTripsInState } from "@/features/trips/services/catalog";
@@ -14,7 +16,11 @@ import { Card } from "@/shared/components/ui/card";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
 import { getCurrentUser } from "@/server/auth/session";
+import { logger } from "@/server/lib/logger";
+import { ProgressStoreUnavailableError } from "@/server/repositories/progress-repository";
+import { planService } from "@/server/services/plan-service";
 import { progressService } from "@/server/services/progress-service";
+import { UnknownUserError } from "@/server/services/sharing-service";
 
 export function generateStaticParams() {
   return getAllTrips().map((trip) => ({ tripId: trip.id }));
@@ -91,6 +97,10 @@ export default async function TripPage({ params }: PageProps<"/trips/[tripId]">)
             <CompletionToggle tripId={trip.id} />
           </Suspense>
 
+          <Suspense fallback={<Skeleton className="h-14 w-full rounded-card" />}>
+            <PlanActions tripId={trip.id} />
+          </Suspense>
+
           <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Fact icon={<Clock className="size-5" aria-hidden />} term="Duration" value={trip.duration} />
             <Fact
@@ -143,12 +153,19 @@ export default async function TripPage({ params }: PageProps<"/trips/[tripId]">)
         </div>
 
         <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:self-start">
-          <IndiaMapSvg
-            bounds={padBounds(stateBounds, 0.12, 60)}
-            highlightIds={[trip.id]}
-            label={`Map of ${trip.state} with trip ${trip.id} highlighted`}
-            className="block h-auto max-h-[70vh] w-full rounded-card border border-border"
-          />
+          {/* Static map; the trips you've done are coloured in on the client. */}
+          <div data-map="trip">
+            <CompletedZoneStyles scope="trip" />
+            <IndiaMapSvg
+              bounds={padBounds(stateBounds, 0.12, 60)}
+              highlightIds={[trip.id]}
+              label={`Map of ${trip.state} with trip ${trip.id} highlighted`}
+              className="block h-auto max-h-[70vh] w-full rounded-card border border-border"
+            />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            This trip has the thick outline; the other coloured zones are trips you&apos;ve done.
+          </p>
           <Link href="/map" className="text-sm font-medium text-primary hover:underline">
             Open the full trip map
           </Link>
@@ -170,6 +187,26 @@ async function CompletionToggle({ tripId }: { tripId: string }) {
   }
   const progress = await progressService.getSnapshot(user.id);
   return <TripCompletionToggle tripId={tripId} userId={user.id} initialProgress={progress} />;
+}
+
+/**
+ * Add to (or move within) the travel plan. Signed-out visitors already see the
+ * sign-in prompt above. If the plan can't be read, the trip page still works
+ * without these buttons.
+ */
+async function PlanActions({ tripId }: { tripId: string }) {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const tripIds = await planService.getPlan(user.id).catch((error) => {
+    if (error instanceof UnknownUserError) return null;
+    if (error instanceof ProgressStoreUnavailableError) {
+      logger.error("trip_page.plan_unavailable", { userId: user.id, error });
+      return null;
+    }
+    throw error;
+  });
+  if (!tripIds) return null;
+  return <AddToPlan tripId={tripId} userId={user.id} initialPlan={{ tripIds }} />;
 }
 
 function Fact({ icon, term, value }: { icon: ReactNode; term: string; value: string }) {

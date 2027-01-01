@@ -58,6 +58,11 @@ export interface UserRepository {
   findByEmail(email: string): Promise<(AppUser & { googleSub: string }) | null>;
   /** Links an account to a different Google identity (used to claim a local-dev placeholder account). */
   setGoogleSub(userId: string, googleSub: string): Promise<void>;
+
+  /** The user's travel plan (trip IDs, first to visit first), or null if there is no such user. */
+  getPlan(userId: string): Promise<string[] | null>;
+  /** Replaces the travel plan; returns null if there is no such user. */
+  setPlan(userId: string, tripIds: readonly string[]): Promise<string[] | null>;
 }
 
 export class HandleTakenError extends Error {

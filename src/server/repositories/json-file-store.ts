@@ -39,6 +39,8 @@ const StoreSchema = z.object({
       publicName: z.string().nullable().optional(),
       showPhoto: z.boolean().optional(),
       showTrips: z.boolean().optional(),
+      /** Travel plan, first trip to visit first (optional for older files). */
+      plan: z.array(TripIdSchema).optional(),
     }),
   ),
   progress: z.record(z.uuid(), CompletionsSchema),
@@ -197,6 +199,20 @@ export class JsonFileStore implements ProgressRepository, UserRepository {
     return this.mutate((store) => {
       this.requireUser(store, userId).googleSub = googleSub;
       return { changed: true, result: undefined };
+    }, new Date());
+  }
+
+  async getPlan(userId: string): Promise<string[] | null> {
+    const user = (await this.load())?.users[userId];
+    return user ? (user.plan ?? []) : null;
+  }
+
+  setPlan(userId: string, tripIds: readonly string[]): Promise<string[] | null> {
+    return this.mutate((store) => {
+      const user = store.users[userId];
+      if (!user) return { changed: false, result: null };
+      user.plan = [...tripIds];
+      return { changed: true, result: [...tripIds] };
     }, new Date());
   }
 

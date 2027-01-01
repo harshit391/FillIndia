@@ -69,8 +69,9 @@ async function TripResults({ searchParams }: { searchParams: PageProps<"/trips">
 
       {params.surprise === "none" ? (
         <p role="alert" className="rounded-card border border-accent bg-surface px-4 py-3 text-sm">
-          <span className="font-semibold">Nothing to surprise you with:</span> no trip matches all of these filters. Try
-          removing one, for example the month or an interest, then press Surprise me again.
+          <span className="font-semibold">Nothing to surprise you with:</span> no trip matches all of these filters
+          {effectiveSearch.status === "remaining" ? " among the trips you haven't done yet" : ""}. Try removing one, for
+          example the month or an interest, then press Surprise me again.
         </p>
       ) : null}
 

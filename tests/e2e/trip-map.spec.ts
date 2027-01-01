@@ -430,3 +430,111 @@ test.describe("sharing", () => {
     await expect(page.getByText("Sign in to share your map.")).toBeVisible();
   });
 });
+
+test.describe("trip page map", () => {
+  const tripZone = (page: Page, id: string) => page.locator(`[data-map="trip"] [data-trip-id="${id}"]`);
+
+  test("colours the trips you've done, and updates when you tick this one", async ({ page, context }) => {
+    await signIn(context);
+    await page.goto("/trips/KA-01");
+    await page.getByRole("checkbox", { name: "Trip completed" }).check();
+    await expect(page.getByText("Done! It's filled in on your map.")).toBeVisible();
+
+    await page.goto("/trips/KA-02");
+    await expect(tripZone(page, "KA-01")).toHaveCSS("fill", colourOf("KA-01"));
+    await expect(tripZone(page, "KA-03")).toHaveCSS("fill", WHITE);
+    // The current trip is always shown in its colour.
+    await expect(tripZone(page, "KA-02")).toHaveCSS("fill", colourOf("KA-02"));
+
+    await page.goto("/trips/KA-03");
+    await page.getByRole("checkbox", { name: "Trip completed" }).check();
+    await page.goto("/trips/KA-02");
+    await expect(tripZone(page, "KA-03")).toHaveCSS("fill", colourOf("KA-03"));
+  });
+});
+
+test.describe("travel plan", () => {
+  const planItems = (page: Page) =>
+    page.getByRole("list", { name: "Travel plan, in visiting order" }).getByRole("listitem");
+
+  test("asks signed-out visitors to sign in", async ({ page }) => {
+    await page.goto("/plan");
+    await expect(page.getByText("Sign in to make a travel plan.")).toBeVisible();
+  });
+
+  test("add trips from their pages, reorder them and remove one", async ({ page, context }) => {
+    await signIn(context);
+    await page.goto("/plan");
+    await expect(page.getByText("Your travel plan is empty.")).toBeVisible();
+
+    await page.goto("/trips/GA-01");
+    await page.getByRole("button", { name: "Add to end of plan" }).click();
+    await expect(page.getByText("Next up in your travel plan.")).toBeVisible();
+
+    await page.goto("/trips/KL-01");
+    await page.getByRole("button", { name: "Add to end of plan" }).click();
+    await expect(page.getByText("Number 2 of 2 in your travel plan.")).toBeVisible();
+
+    // "Add as next" puts it first.
+    await page.goto("/trips/HP-01");
+    await page.getByRole("button", { name: "Add as next trip" }).click();
+    await expect(page.getByText("Next up in your travel plan.")).toBeVisible();
+
+    await page.goto("/plan");
+    await expect(planItems(page)).toHaveCount(3);
+    await expect(planItems(page).nth(0)).toContainText("HP-01");
+    await expect(planItems(page).nth(0)).toContainText("Next up");
+    await expect(planItems(page).nth(1)).toContainText("GA-01");
+    await expect(planItems(page).nth(2)).toContainText("KL-01");
+
+    await page.getByRole("button", { name: /^Move KL-01 .* up$/ }).click();
+    await expect(planItems(page).nth(1)).toContainText("KL-01");
+    await page.getByRole("button", { name: /^Make GA-01 .* the next trip$/ }).click();
+    await expect(planItems(page).nth(0)).toContainText("GA-01");
+    await page.getByRole("button", { name: /^Remove HP-01 .* from the plan$/ }).click();
+    await expect(planItems(page)).toHaveCount(2);
+
+    // Saved: a fresh load shows the same order.
+    await expect(async () => {
+      await page.reload();
+      await expect(planItems(page)).toHaveCount(2, { timeout: 1000 });
+      await expect(planItems(page).nth(0)).toContainText("GA-01", { timeout: 1000 });
+      await expect(planItems(page).nth(1)).toContainText("KL-01", { timeout: 1000 });
+    }).toPass();
+  });
+
+  test("the map's trip panel adds the selected trip to the plan", async ({ page, context }) => {
+    await signIn(context);
+    await openMap(page);
+    await zone(page, "UP-01").click();
+    const panel = page
+      .getByRole("heading", { name: catalog.trips.find((t) => t.id === "UP-01")!.name })
+      .locator("../../..");
+    await panel.getByRole("button", { name: "Add as next trip" }).click();
+    await expect(panel.getByText("Next up in your travel plan.")).toBeVisible();
+
+    await page.goto("/plan");
+    await expect(planItems(page)).toHaveCount(1);
+    await expect(planItems(page).first()).toContainText("UP-01");
+  });
+
+  test("Surprise me skips done trips, and the pick can go straight into the plan", async ({ page, context }) => {
+    await signIn(context);
+    const goa = catalog.trips.filter((t) => t.state === "Goa").map((t) => t.id);
+    for (const id of goa.slice(1)) {
+      await page.goto(`/trips/${id}`);
+      await page.getByRole("checkbox", { name: "Trip completed" }).check();
+      await expect(page.getByText("Done! It's filled in on your map.")).toBeVisible();
+    }
+
+    await page.goto("/trips?state=Goa");
+    await page.getByRole("button", { name: "Surprise me" }).click();
+    await expect(page).toHaveURL(new RegExp(`/trips/${goa[0]}$`));
+    await page.getByRole("button", { name: "Add as next trip" }).click();
+    await expect(page.getByText("Next up in your travel plan.")).toBeVisible();
+
+    await page.goto("/plan");
+    await expect(planItems(page)).toHaveCount(1);
+    await expect(planItems(page).first()).toContainText(goa[0]!);
+  });
+});

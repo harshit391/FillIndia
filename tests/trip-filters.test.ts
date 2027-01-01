@@ -160,6 +160,34 @@ describe("GET /trips/random", () => {
     const res = await call("state=Goa&status=remaining", await sessionCookie(alice));
     expect(res.headers.get("location")).toBe(`http://localhost:3000/trips/${goa[0]!.id}`);
   });
+
+  it("skips trips you've already done by default, as the form submits it", async () => {
+    const goa = getAllTrips().filter((t) => t.state === "Goa");
+    const cookie = await sessionCookie(alice);
+    for (let i = 0; i < 10; i++) {
+      for (const query of ["state=Goa", "state=Goa&status=all"]) {
+        const res = await call(query, cookie);
+        expect(res.headers.get("location")).toBe(`http://localhost:3000/trips/${goa[0]!.id}`);
+      }
+    }
+  });
+
+  it("still picks done trips when you ask for them", async () => {
+    const res = await call("state=Goa&status=completed", await sessionCookie(alice));
+    const id = new URL(res.headers.get("location")!).pathname.replace("/trips/", "");
+    expect(id).not.toBe(getAllTrips().find((t) => t.state === "Goa")!.id);
+    expect(getTripById(id)?.state).toBe("Goa");
+  });
+
+  it("explains when every matching trip is already done", async () => {
+    const { createProgressService } = await import("@/server/services/progress-service");
+    const goa = getAllTrips().filter((t) => t.state === "Goa");
+    await createProgressService().setTripCompletion(alice.id, goa[0]!.id, true);
+    const res = await call("state=Goa", await sessionCookie(alice));
+    expect(res.headers.get("location")).toBe(
+      "http://localhost:3000/trips?region=West+India&state=Goa&status=remaining&surprise=none",
+    );
+  });
 });
 
 function isNoStore(res: Response) {

@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, Clock, MapPin } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { AddToPlan } from "@/features/plan/components/add-to-plan";
 import type { TripSummary } from "@/features/trips/types";
 import { Card } from "@/shared/components/ui/card";
 
@@ -12,9 +13,11 @@ type SelectedTripPanelProps = {
   completed: boolean;
   disabled: boolean;
   onToggle: (tripId: string, completed: boolean) => void;
+  /** The signed-in user, who can add the trip to their travel plan; null when signed out. */
+  userId: string | null;
 };
 
-export function SelectedTripPanel({ trip, completed, disabled, onToggle }: SelectedTripPanelProps) {
+export function SelectedTripPanel({ trip, completed, disabled, onToggle, userId }: SelectedTripPanelProps) {
   if (!trip) {
     return (
       <Card className="text-sm text-muted-foreground">
@@ -65,6 +68,8 @@ export function SelectedTripPanel({ trip, completed, disabled, onToggle }: Selec
           View trip details <ArrowRight className="size-4" aria-hidden />
         </Link>
       </div>
+
+      {userId ? <AddToPlan tripId={trip.id} userId={userId} /> : null}
     </Card>
   );
 }

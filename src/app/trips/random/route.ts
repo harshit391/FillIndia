@@ -11,15 +11,16 @@ import { resolveTripSearch } from "@/server/services/trip-search-service";
 /**
  * GET /trips/random?<same filters as /trips>
  * "Surprise me": redirects to a random trip among those matching the filters
- * (e.g. not done yet, good this month, a weekend, wildlife). With no match it
- * goes back to the list, which explains that nothing matched.
+ * (e.g. good this month, a weekend, wildlife). Trips the signed-in user has
+ * already done are skipped unless they chose "Done". With no match it goes
+ * back to the list, which explains that nothing matched.
  */
 export async function GET(request: Request) {
   await connection();
   const searchParams = new URL(request.url).searchParams;
   const params = Object.fromEntries([...new Set(searchParams.keys())].map((key) => [key, searchParams.getAll(key)]));
   const user = await getRequestUser(request).catch(() => null);
-  const { search, matches } = await resolveTripSearch(params, user, new Date());
+  const { search, matches } = await resolveTripSearch(params, user, new Date(), { skipCompleted: true });
 
   const headers = { "Cache-Control": "no-store" };
   if (matches.length === 0) {

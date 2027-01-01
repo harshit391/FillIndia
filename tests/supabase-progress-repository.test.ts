@@ -101,6 +101,25 @@ describe.skipIf(!url || !key)("Supabase repositories (live)", { timeout: 20_000 
     expect(await users.findByShareToken(withToken.shareToken!)).toBeNull();
   });
 
+  it("stores each user's travel plan in order and enforces the size limit", async ({ skip }) => {
+    // Needs supabase/migrations/20270102000000_travel_plan.sql; skipped (with a hint) until it has been run.
+    const probe = await client.from("app_users").select("travel_plan").limit(1);
+    if (probe.error) {
+      console.warn(`Skipping live travel plan test: ${probe.error.message}. Run 20270102000000_travel_plan.sql.`);
+      skip();
+    }
+    expect(await users.getPlan(userA)).toEqual([]);
+    expect(await users.setPlan(userA, ["KL-01", "GA-01", "HP-01"])).toEqual(["KL-01", "GA-01", "HP-01"]);
+    expect(await users.setPlan(userA, ["HP-01", "KL-01"])).toEqual(["HP-01", "KL-01"]);
+    expect(await users.getPlan(userA)).toEqual(["HP-01", "KL-01"]);
+    expect(await users.getPlan(userB)).toEqual([]);
+    expect(await users.getPlan("00000000-0000-4000-8000-000000000000")).toBeNull();
+    // The database's own check (cardinality <= 100) backs up the app's validation.
+    const tooMany = Array.from({ length: 101 }, (_, i) => `KA-${String(i % 100).padStart(2, "0")}`);
+    await expect(users.setPlan(userA, tooMany)).rejects.toThrow();
+    expect(await users.getPlan(userA)).toEqual(["HP-01", "KL-01"]);
+  });
+
   it("handles concurrent writes and idempotent clears", async () => {
     await Promise.all([1, 2, 3].map(() => progress.markCompleted(userA, "HP-01", new Date())));
     expect((await progress.read(userA)).completed.has("HP-01")).toBe(true);

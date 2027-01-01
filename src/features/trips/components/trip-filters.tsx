@@ -173,7 +173,9 @@ export function TripFilters({ search, regions, states, currentMonth, showStatus 
           Reset
         </ButtonLink>
         <p className="text-sm text-muted-foreground md:ml-auto">
-          Surprise me picks one random trip that fits your choices.
+          {showStatus
+            ? "Surprise me picks one random trip you haven't done yet that fits your choices."
+            : "Surprise me picks one random trip that fits your choices."}
         </p>
       </div>
     </form>

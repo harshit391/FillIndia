@@ -86,6 +86,12 @@ describe("zoneStateCss", () => {
   it("returns an empty stylesheet when nothing is completed", () => {
     expect(zoneStateCss([], null)).toBe("");
   });
+
+  it("can target another map on the page", () => {
+    expect(zoneStateCss(["KA-01"], null, "trip")).toBe(
+      '[data-map="trip"] .trip-zone[data-trip-id="KA-01"]{fill:var(--zone-color)}',
+    );
+  });
 });
 
 describe("trip search", () => {
