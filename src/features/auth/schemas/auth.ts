@@ -12,6 +12,8 @@ export const SessionResponseSchema = z.object({
   user: SessionUserSchema.nullable(),
   /** False when Google sign-in is not configured (local development without credentials). */
   signInAvailable: z.boolean(),
+  /** True when the local dev server signs everyone in automatically (DEV_AUTO_SIGN_IN_EMAIL). */
+  devAutoSignIn: z.boolean().default(false),
 });
 
 export type SessionUser = z.infer<typeof SessionUserSchema>;

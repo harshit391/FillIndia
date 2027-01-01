@@ -42,6 +42,12 @@ const ServerEnvSchema = z
      * this is set in the project. Protects /api/cron/keep-alive.
      */
     CRON_SECRET: optional(z.string().min(16, "CRON_SECRET must be at least 16 characters")),
+    /**
+     * LOCAL DEVELOPMENT ONLY. With `npm run dev`, every request is treated as
+     * signed in as this email, so no Google sign-in is needed while testing.
+     * Ignored by tests and local production builds; refused on Vercel.
+     */
+    DEV_AUTO_SIGN_IN_EMAIL: optional(z.email()),
   })
   .superRefine((value, ctx) => {
     if (value.PROGRESS_STORE === "supabase") {
@@ -52,6 +58,14 @@ const ServerEnvSchema = z
     }
     // Sign-in is optional while developing, but a production build must have it.
     if (value.NODE_ENV === "production") {
+      // Only `next dev` ever uses it; on Vercel, fail loudly rather than leave it set by mistake.
+      if (value.DEV_AUTO_SIGN_IN_EMAIL && process.env.VERCEL) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["DEV_AUTO_SIGN_IN_EMAIL"],
+          message: "DEV_AUTO_SIGN_IN_EMAIL signs everyone in automatically and must never be set in production",
+        });
+      }
       for (const key of GOOGLE_AUTH_KEYS) {
         if (!value[key]) ctx.addIssue({ code: "custom", path: [key], message: `${key} is required in production` });
       }

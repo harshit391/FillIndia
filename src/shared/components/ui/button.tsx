@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 
 import { cn } from "@/shared/lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost";
+type Variant = "primary" | "secondary" | "ghost" | "accent";
 type Size = "md" | "icon";
 
 const base =
@@ -13,6 +13,8 @@ const variants: Record<Variant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
   secondary: "border border-border bg-surface text-foreground hover:bg-muted",
   ghost: "text-foreground hover:bg-muted",
+  /** Saffron, for playful one-off actions such as "Surprise me". */
+  accent: "bg-accent text-white hover:bg-accent/90",
 };
 
 // Both sizes keep a 44px touch target.

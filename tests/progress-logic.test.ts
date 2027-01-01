@@ -14,7 +14,7 @@ const trip = (id: string, state: string, region: string, name = id): TripSummary
   name,
   places: [name],
   duration: "2 days",
-  bestSeason: null,
+  bestMonths: "Oct–Mar",
   experience: "",
   color: "#000000",
 });
@@ -93,6 +93,10 @@ describe("trip search", () => {
     expect(parseTripSearch({ page: "-4", status: "bogus", q: ["goa", "x"] })).toEqual({
       q: "goa",
       region: "",
+      state: "",
+      month: "",
+      length: "",
+      theme: [],
       status: "all",
       page: 1,
     });
@@ -100,9 +104,14 @@ describe("trip search", () => {
 
   it("paginates and clamps the page number", () => {
     const all = getAllTrips();
-    const result = searchTrips(all, new Set(), { q: "", region: "", status: "all", page: 999 }, 100);
+    const result = searchTrips(all, new Set(), { ...parseTripSearch({}), page: 999 }, 1, 100);
     expect(result).toMatchObject({ totalMatches: 407, pageCount: 5, page: 5 });
     expect(result.trips).toHaveLength(7);
+  });
+
+  it("finds trips by a place in their day-by-day plan", () => {
+    const result = searchTrips(getAllTrips(), new Set(), parseTripSearch({ q: "jakhu temple" }), 1);
+    expect(result.trips.map((t) => t.id)).toContain("HP-01");
   });
 
   it("builds clean URLs", () => {

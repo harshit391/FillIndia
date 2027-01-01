@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { env } from "@/env";
+import { getDevAutoSignInUser } from "@/server/auth/dev-auto-sign-in";
 import type { SessionUser } from "@/features/auth/schemas/auth";
 
 /**
@@ -73,8 +74,9 @@ export function readCookie(request: Request, name: string): string | undefined {
 }
 
 /** The signed-in user for a route handler request. */
-export function getRequestUser(request: Request): Promise<SessionUser | null> {
-  return verifySessionToken(readCookie(request, SESSION_COOKIE));
+export async function getRequestUser(request: Request): Promise<SessionUser | null> {
+  const user = await verifySessionToken(readCookie(request, SESSION_COOKIE));
+  return user ?? (await getDevAutoSignInUser()) ?? null;
 }
 
 /** The signed-in user in a Server Component (reads cookies, so render it inside <Suspense>). */
@@ -84,7 +86,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   // request-time work, or (with Partial Prefetching) reading the clock after
   // cookies() is a prerender error.
   await io();
-  return verifySessionToken(token);
+  const user = await verifySessionToken(token);
+  return user ?? (await getDevAutoSignInUser()) ?? null;
 }
 
 const secureFlag = () => (env.NODE_ENV === "production" ? "; Secure" : "");

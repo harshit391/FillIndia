@@ -131,6 +131,28 @@ export class SupabaseUserRepository implements UserRepository {
     return this.findOne("sharing_by_token", "share_token", token);
   }
 
+  async findByEmail(email: string): Promise<(AppUser & { googleSub: string }) | null> {
+    const { data, error } = await this.client
+      .from(TABLE)
+      .select("id, email, name, picture, google_sub")
+      // Case-insensitive exact match: escape ilike's wildcards (%, _ and \).
+      .ilike("email", email.replace(/[%_\\]/g, "\\$&"))
+      .order("created_at", { ascending: true })
+      .limit(1);
+    if (error) throw new ProgressStoreUnavailableError("user_by_email", error);
+    const rows = z.array(UserRowSchema.extend({ google_sub: z.string() })).safeParse(data ?? []);
+    if (!rows.success) throw new ProgressStoreUnavailableError("user_by_email", rows.error);
+    const row = rows.data[0];
+    return row
+      ? { id: row.id, email: row.email, name: row.name, picture: row.picture, googleSub: row.google_sub }
+      : null;
+  }
+
+  async setGoogleSub(userId: string, googleSub: string): Promise<void> {
+    const { error } = await this.client.from(TABLE).update({ google_sub: googleSub }).eq("id", userId);
+    if (error) throw new ProgressStoreUnavailableError("user_set_google_sub", error);
+  }
+
   private async findOne(operation: string, column: string, value: string): Promise<SharingRecord | null> {
     const { data, error } = await this.client.from(TABLE).select(SHARING_COLUMNS).eq(column, value).limit(1);
     if (error) throw new ProgressStoreUnavailableError(operation, error);

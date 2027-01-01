@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
+import { TripItinerary } from "@/features/trips/components/trip-itinerary";
 import { TripCompletionToggle } from "@/features/progress/components/trip-completion-toggle";
 import { IndiaMapSvg } from "@/features/trip-map/components/india-map-svg";
 import { getTripZone, padBounds, pathBounds, unionBounds } from "@/features/trip-map/services/map-geometry";
@@ -94,8 +95,8 @@ export default async function TripPage({ params }: PageProps<"/trips/[tripId]">)
             <Fact icon={<Clock className="size-5" aria-hidden />} term="Duration" value={trip.duration} />
             <Fact
               icon={<CalendarDays className="size-5" aria-hidden />}
-              term="Best season"
-              value={trip.bestSeason ?? "Check local conditions"}
+              term="Best months to go"
+              value={trip.bestMonths}
             />
             <Fact
               icon={<MapPin className="size-5" aria-hidden />}
@@ -109,15 +110,9 @@ export default async function TripPage({ params }: PageProps<"/trips/[tripId]">)
               <Compass className="size-5 text-primary" aria-hidden /> What to expect
             </h2>
             <p className="mt-2">{trip.experience}</p>
-            <h3 className="mt-4 text-sm font-semibold text-muted-foreground">Stops on this circuit</h3>
-            <ol className="mt-2 flex flex-wrap gap-2">
-              {trip.places.map((place, i) => (
-                <li key={place} className="rounded-full bg-muted px-3 py-1 text-sm">
-                  <span className="text-muted-foreground">{i + 1}.</span> {place}
-                </li>
-              ))}
-            </ol>
           </Card>
+
+          <TripItinerary days={trip.itinerary} />
 
           {otherTrips.length > 0 ? (
             <section aria-labelledby="more-heading">

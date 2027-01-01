@@ -29,6 +29,7 @@ export default defineConfig({
       PROGRESS_FILE_PATH: E2E_STORE_FILE,
       SUPABASE_URL: "",
       SUPABASE_SECRET_KEY: "",
+      DEV_AUTO_SIGN_IN_EMAIL: "",
       APP_URL: E2E_BASE_URL,
       SESSION_SECRET: E2E_SESSION_SECRET,
       // Dummy client: tests only check the redirect to Google, never complete it.

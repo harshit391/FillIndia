@@ -6,6 +6,7 @@ import { env } from "@/env";
 import type { SessionUser } from "@/features/auth/schemas/auth";
 import type { ProgressSnapshot, TripProgress } from "@/features/progress/schemas/progress";
 import { getAllTrips, tripExists } from "@/features/trips/services/catalog";
+import { devPlaceholderSub } from "@/server/auth/dev-placeholder";
 import { createSupabaseServerClient } from "@/server/integrations/supabase/client";
 import { logger } from "@/server/lib/logger";
 import { JsonFileStore } from "@/server/repositories/json-file-store";
@@ -90,6 +91,13 @@ export function createAuthService(repositories: () => Repositories = defaultRepo
      */
     async signInWithGoogle(profile: GoogleProfile): Promise<SessionUser> {
       const { users, progress } = repositories();
+      // Claim the placeholder account that local-dev auto sign-in may have created for this email,
+      // so progress saved while testing stays with the real account.
+      const existing = await users.findByEmail(profile.email);
+      if (existing?.googleSub === devPlaceholderSub(profile.email)) {
+        await users.setGoogleSub(existing.id, profile.sub);
+        logger.info("auth.claimed_dev_placeholder", { userId: existing.id });
+      }
       const { user, created } = await users.upsertGoogleUser(profile, new Date());
       if (created && (await users.count()) === 1) {
         const adopted = await progress.adoptOwnerless(user.id);

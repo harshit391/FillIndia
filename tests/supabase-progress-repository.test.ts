@@ -16,7 +16,8 @@ const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SECRET_KEY;
 const SUBS = ["fillindia-live-test-a", "fillindia-live-test-b"];
 
-describe.skipIf(!url || !key)("Supabase repositories (live)", () => {
+// Real network calls: allow for a cold start on the first request.
+describe.skipIf(!url || !key)("Supabase repositories (live)", { timeout: 20_000 }, () => {
   // Created in beforeAll: the describe body still runs (to collect tests) when skipped.
   let client: SupabaseClient;
   let progress: SupabaseProgressRepository;

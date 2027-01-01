@@ -164,7 +164,7 @@ describe("Google sign-in flow", () => {
     const { GET } = await import("@/app/api/auth/session/route");
     const cookie = `fillindia_session=${await createSessionToken(alice)}`;
     const me = await (await GET(new Request(`${BASE}/api/auth/session`, { headers: { cookie } }))).json();
-    expect(me.data).toEqual({ user: alice, signInAvailable: true });
+    expect(me.data).toEqual({ user: alice, signInAvailable: true, devAutoSignIn: false });
 
     const signedOut = await (await GET(new Request(`${BASE}/api/auth/session`))).json();
     expect(signedOut.data.user).toBeNull();

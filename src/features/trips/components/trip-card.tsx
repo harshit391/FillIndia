@@ -30,7 +30,7 @@ export function TripCard({ trip, completed }: { trip: Trip; completed: boolean }
       <p className="mt-auto flex items-center gap-1.5 text-sm">
         <Clock className="size-4 text-muted-foreground" aria-hidden />
         {trip.duration}
-        {trip.bestSeason ? <span className="text-muted-foreground">· {trip.bestSeason}</span> : null}
+        <span className="text-muted-foreground">· {trip.bestMonths}</span>
       </p>
     </Link>
   );

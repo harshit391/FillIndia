@@ -42,11 +42,7 @@ export function SelectedTripPanel({ trip, completed, disabled, onToggle }: Selec
 
       <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
         <Detail icon={<Clock className="size-4" aria-hidden />} term="Duration" value={trip.duration} />
-        <Detail
-          icon={<CalendarDays className="size-4" aria-hidden />}
-          term="Best season"
-          value={trip.bestSeason ?? "Check local conditions"}
-        />
+        <Detail icon={<CalendarDays className="size-4" aria-hidden />} term="Best months" value={trip.bestMonths} />
         <Detail icon={<MapPin className="size-4" aria-hidden />} term="Stops" value={`${trip.places.length} places`} />
       </dl>
       {trip.experience ? <p className="text-sm">{trip.experience}</p> : null}

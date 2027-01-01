@@ -53,6 +53,11 @@ export interface UserRepository {
   setShareToken(userId: string, token: string | null): Promise<SharingRecord>;
   findByHandle(handle: string): Promise<SharingRecord | null>;
   findByShareToken(token: string): Promise<SharingRecord | null>;
+
+  /** The oldest account with this email (emails aren't unique; Google `sub` is). */
+  findByEmail(email: string): Promise<(AppUser & { googleSub: string }) | null>;
+  /** Links an account to a different Google identity (used to claim a local-dev placeholder account). */
+  setGoogleSub(userId: string, googleSub: string): Promise<void>;
 }
 
 export class HandleTakenError extends Error {

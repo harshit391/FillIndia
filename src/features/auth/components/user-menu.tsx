@@ -27,7 +27,7 @@ function Avatar({ name, picture }: { name: string; picture: string | null }) {
 
 /** Header account control: "Sign in" when signed out, avatar menu with "Sign out" when signed in. */
 export function UserMenu() {
-  const { user, isLoading, signInAvailable } = useSession();
+  const { user, isLoading, signInAvailable, devAutoSignIn } = useSession();
   const signOut = useSignOut();
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -95,15 +95,22 @@ export function UserMenu() {
         >
           <Share2 className="size-4" aria-hidden /> Share my map
         </Link>
-        <Button
-          variant="secondary"
-          className="mt-2 w-full"
-          onClick={() => signOut.mutate()}
-          disabled={signOut.isPending}
-        >
-          <LogOut className="size-4" aria-hidden />
-          {signOut.isPending ? "Signing out…" : "Sign out"}
-        </Button>
+        {devAutoSignIn ? (
+          // Signing out would do nothing here: the next request signs you straight back in.
+          <p className="mt-3 rounded-control bg-primary-soft px-3 py-2 text-sm text-primary">
+            Signed in automatically (local dev server)
+          </p>
+        ) : (
+          <Button
+            variant="secondary"
+            className="mt-2 w-full"
+            onClick={() => signOut.mutate()}
+            disabled={signOut.isPending}
+          >
+            <LogOut className="size-4" aria-hidden />
+            {signOut.isPending ? "Signing out…" : "Sign out"}
+          </Button>
+        )}
         {signOut.isError ? (
           <p role="alert" className="mt-2 text-sm text-danger">
             {signOut.error.message}

@@ -23,6 +23,20 @@ describe("trip catalogue (generated from Excel)", () => {
     expect(getRegions()).toContain("Islands");
   });
 
+  it("gives every trip best months and a day-by-day plan numbered from 1", () => {
+    for (const trip of trips) {
+      expect(trip.bestMonths.length).toBeGreaterThan(0);
+      expect(trip.itinerary.map((d) => d.day)).toEqual(trip.itinerary.map((_, i) => i + 1));
+      for (const day of trip.itinerary) expect(day.stops.length).toBeGreaterThan(0);
+    }
+    expect(getTripById("HP-01")?.itinerary[0]).toEqual({
+      day: 1,
+      optional: false,
+      stops: ["Shimla Mall Road", "The Ridge & Christ Church", "Lakkar Bazaar", "Jakhu Temple (evening)"],
+    });
+    expect(trips.some((t) => t.itinerary.some((d) => d.optional))).toBe(true);
+  });
+
   it("looks trips up by id", () => {
     expect(getTripById("HP-01")?.name).toBe("Shimla – Kufri – Mashobra – Naldehra");
     expect(getTripById("XX-99")).toBeUndefined();

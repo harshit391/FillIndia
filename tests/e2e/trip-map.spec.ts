@@ -172,13 +172,97 @@ test.describe("signed in", () => {
   });
 });
 
+test("the trip page shows best months and the day-by-day plan", async ({ page }) => {
+  await page.goto("/trips/HP-01");
+  await expect(page.getByText("Best months to go")).toBeVisible();
+  await expect(page.getByText("Mar–Jun, Oct–Nov (Dec–Jan for snow)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Day-by-day plan" })).toBeVisible();
+  const day1 = page.getByRole("list", { name: "Day 1 stops, in order" });
+  await expect(day1.getByRole("listitem")).toHaveText([
+    "Shimla Mall Road",
+    "The Ridge & Christ Church",
+    "Lakkar Bazaar",
+    "Jakhu Temple (evening)",
+  ]);
+});
+
+test.describe("trip filters", () => {
+  test("filters by month, length and interest, with removable chips", async ({ page }) => {
+    await page.goto("/trips");
+    await page.getByLabel("When are you going?").selectOption("11");
+    await page.getByLabel("Trip length").selectOption("2");
+    await page.getByText("Heritage & forts", { exact: true }).click();
+    await page.getByRole("button", { name: "Show trips" }).click();
+
+    await expect(page).toHaveURL(/month=11/);
+    await expect(page).toHaveURL(/length=2/);
+    await expect(page).toHaveURL(/theme=heritage/);
+    await expect(page.getByRole("link", { name: "Remove filter: Good in November" })).toBeVisible();
+    const count = Number(
+      (await page
+        .getByRole("status")
+        .filter({ hasText: /trips?$/ })
+        .textContent())!.split(" ")[0],
+    );
+    expect(count).toBeGreaterThan(0);
+
+    await page.getByRole("link", { name: "Remove filter: Weekend (2 days)" }).click();
+    await expect(page).not.toHaveURL(/length=/);
+    await expect(page).toHaveURL(/month=11/);
+  });
+
+  test("choosing a state implies its region", async ({ page }) => {
+    await page.goto("/trips?state=Goa");
+    await expect(page.getByLabel("Region")).toHaveValue("West India");
+    await expect(page.getByRole("link", { name: "Remove filter: Goa" })).toBeVisible();
+  });
+
+  test("Surprise me opens a random trip that matches the filters", async ({ page }) => {
+    await page.goto("/trips?state=Kerala");
+    await page.getByRole("button", { name: "Surprise me" }).click();
+    await expect(page).toHaveURL(/\/trips\/KL-\d{2}$/);
+    await expect(page.getByRole("heading", { name: "Day-by-day plan" })).toBeVisible();
+  });
+
+  test("Surprise me uses what is selected, even before pressing Show trips", async ({ page }) => {
+    await page.goto("/trips");
+    await page.getByLabel("State or UT").selectOption("Goa");
+    await page.getByLabel("Trip length").selectOption("2");
+    await page.getByRole("button", { name: "Surprise me" }).click();
+    await expect(page).toHaveURL(/\/trips\/GA-\d{2}$/);
+  });
+
+  test("Surprise me explains when nothing matches", async ({ page }) => {
+    await page.goto("/trips");
+    await page.getByLabel("Search").fill("definitely-not-a-place");
+    await page.getByRole("button", { name: "Surprise me" }).click();
+    await expect(page).toHaveURL(/\/trips\?.*surprise=none/);
+    await expect(page.getByText("Nothing to surprise you with:")).toBeVisible();
+    await expect(page.getByLabel("Search")).toHaveValue("definitely-not-a-place");
+  });
+
+  test("the home page Surprise me picks a trip for this month", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Surprise me" }).click();
+    await expect(page).toHaveURL(/\/trips\/[A-Z]{2,3}-\d{2}$/);
+  });
+});
+
 test("unknown trips return a 404", async ({ page }) => {
   const response = await page.goto("/trips/ZZ-99");
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
-for (const path of ["/", "/map", "/trips", "/trips/HP-01", "/sign-in", "/settings/sharing"]) {
+for (const path of [
+  "/",
+  "/map",
+  "/trips",
+  "/trips?month=11&length=2&theme=heritage",
+  "/trips/HP-01",
+  "/sign-in",
+  "/settings/sharing",
+]) {
   test(`no horizontal overflow on ${path}`, async ({ page }) => {
     await page.goto(path);
     const overflow = await page.evaluate(

@@ -24,6 +24,7 @@ export function useSession() {
   return {
     user: data?.user ?? null,
     signInAvailable: data?.signInAvailable ?? true,
+    devAutoSignIn: data?.devAutoSignIn ?? false,
     isLoading: !hydrated || query.isPending,
   };
 }

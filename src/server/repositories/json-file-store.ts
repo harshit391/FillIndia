@@ -183,6 +183,23 @@ export class JsonFileStore implements ProgressRepository, UserRepository {
     return entry ? toSharingRecord(entry[0], entry[1]) : null;
   }
 
+  async findByEmail(email: string): Promise<(AppUser & { googleSub: string }) | null> {
+    const matches = Object.entries((await this.load())?.users ?? {})
+      .filter(([, user]) => user.email.toLowerCase() === email.toLowerCase())
+      .sort(([, a], [, b]) => a.createdAt.localeCompare(b.createdAt));
+    const [id, user] = matches[0] ?? [];
+    return id && user
+      ? { id, email: user.email, name: user.name, picture: user.picture, googleSub: user.googleSub }
+      : null;
+  }
+
+  setGoogleSub(userId: string, googleSub: string): Promise<void> {
+    return this.mutate((store) => {
+      this.requireUser(store, userId).googleSub = googleSub;
+      return { changed: true, result: undefined };
+    }, new Date());
+  }
+
   private requireUser(store: Store, userId: string): StoredUser {
     const user = store.users[userId];
     if (!user) throw new Error(`Unknown user ${userId}`);

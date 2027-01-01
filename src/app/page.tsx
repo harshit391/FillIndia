@@ -1,3 +1,4 @@
+import { Dices } from "lucide-react";
 import { Suspense } from "react";
 
 import { GoogleSignInButton } from "@/features/auth/components/google-sign-in-button";
@@ -5,7 +6,7 @@ import { RegionProgressGrid, RegionProgressGridSkeleton } from "@/features/progr
 import { computeProgressStats } from "@/features/progress/utils/progress-stats";
 import { getAllTrips, getStates } from "@/features/trips/services/catalog";
 import { PageShell } from "@/shared/components/layout/page-shell";
-import { ButtonLink } from "@/shared/components/ui/button";
+import { Button, ButtonLink } from "@/shared/components/ui/button";
 import { Card } from "@/shared/components/ui/card";
 import { getCurrentUser } from "@/server/auth/session";
 import { progressService } from "@/server/services/progress-service";
@@ -42,6 +43,14 @@ export default function HomePage() {
           <ButtonLink href="/trips" variant="secondary">
             Browse all trips
           </ButtonLink>
+          {/* A plain GET form so every click picks again. Status is ignored when signed out. */}
+          <form action="/trips/random" method="get" className="contents">
+            <input type="hidden" name="month" value="now" />
+            <input type="hidden" name="status" value="remaining" />
+            <Button type="submit" variant="accent">
+              <Dices className="size-4" aria-hidden /> Surprise me
+            </Button>
+          </form>
         </div>
       </section>
 

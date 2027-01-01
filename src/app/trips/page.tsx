@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import { io } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { TripCard } from "@/features/trips/components/trip-card";
-import { TripFilters } from "@/features/trips/components/trip-filters";
-import { getAllTrips, getRegions } from "@/features/trips/services/catalog";
-import { parseTripSearch, searchTrips, tripSearchHref, type TripSearch } from "@/features/trips/utils/trip-search";
+import { ActiveFilterBar, TripFilters } from "@/features/trips/components/trip-filters";
+import { getAllTrips, getRegions, getStates } from "@/features/trips/services/catalog";
+import { activeFilters, TRIPS_PAGE_SIZE, tripSearchHref, type TripSearch } from "@/features/trips/utils/trip-search";
 import { PageHeader, PageShell } from "@/shared/components/layout/page-shell";
 import { buttonClasses } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { getCurrentUser } from "@/server/auth/session";
-import { progressService } from "@/server/services/progress-service";
+import { resolveTripSearch } from "@/server/services/trip-search-service";
 
 export const metadata: Metadata = {
   title: "All trips",
@@ -22,7 +23,7 @@ export default function TripsPage({ searchParams }: PageProps<"/trips">) {
     <PageShell>
       <PageHeader
         title="All trips"
-        description="Every circuit in the catalogue, from Himalayan hill towns to island hops. Filter by region, or search for a place or interest."
+        description="Every circuit in the catalogue, from Himalayan hill towns to island hops. Filter by when you're going, how long you have and what you love, or let us surprise you."
       />
       <Suspense fallback={<TripResultsSkeleton />}>
         <TripResults searchParams={searchParams} />
@@ -32,36 +33,56 @@ export default function TripsPage({ searchParams }: PageProps<"/trips">) {
 }
 
 async function TripResults({ searchParams }: { searchParams: PageProps<"/trips">["searchParams"] }) {
-  const search = parseTripSearch(await searchParams);
-  const regions = getRegions();
+  const params = await searchParams;
   const user = await getCurrentUser();
-  // Ignore an unknown region (and, when signed out, the status filter) rather than showing an empty page.
-  const effectiveSearch: TripSearch = {
-    ...search,
-    region: regions.includes(search.region) ? search.region : "",
-    status: user ? search.status : "all",
-  };
+  // "This month" depends on today's date: request-time work.
+  await io();
+  const {
+    search: effectiveSearch,
+    completedIds,
+    currentMonth,
+    matches,
+  } = await resolveTripSearch(params, user, new Date());
 
-  const completedIds = new Set(user ? (await progressService.getSnapshot(user.id)).completedTripIds : []);
-  const result = searchTrips(getAllTrips(), completedIds, effectiveSearch);
+  const pageCount = Math.max(1, Math.ceil(matches.length / TRIPS_PAGE_SIZE));
+  const page = Math.min(effectiveSearch.page, pageCount);
+  const result = {
+    trips: matches.slice((page - 1) * TRIPS_PAGE_SIZE, page * TRIPS_PAGE_SIZE),
+    totalMatches: matches.length,
+    page,
+    pageCount,
+  };
+  const filters = activeFilters(effectiveSearch, currentMonth);
+  const states = effectiveSearch.region
+    ? getStates().filter((state) => getAllTrips().some((t) => t.state === state && t.region === effectiveSearch.region))
+    : getStates();
 
   return (
     <div className="flex flex-col gap-6">
-      <TripFilters search={effectiveSearch} regions={regions} showStatus={user !== null} />
+      <TripFilters
+        search={effectiveSearch}
+        regions={getRegions()}
+        states={states}
+        currentMonth={currentMonth}
+        showStatus={user !== null}
+      />
 
-      <p className="text-sm text-muted-foreground" role="status">
-        {result.totalMatches === 0
-          ? "No trips found"
-          : `Showing ${result.trips.length} of ${result.totalMatches} trip${result.totalMatches === 1 ? "" : "s"}`}
-      </p>
+      {params.surprise === "none" ? (
+        <p role="alert" className="rounded-card border border-accent bg-surface px-4 py-3 text-sm">
+          <span className="font-semibold">Nothing to surprise you with:</span> no trip matches all of these filters. Try
+          removing one, for example the month or an interest, then press Surprise me again.
+        </p>
+      ) : null}
+
+      <ActiveFilterBar filters={filters} matchCount={result.totalMatches} />
 
       {result.totalMatches === 0 ? (
         <div className="rounded-card border border-dashed border-border p-8 text-center">
-          <p className="font-medium">No trips match these filters.</p>
+          <p className="font-medium">No trips match all of these filters.</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {effectiveSearch.status === "completed"
               ? "You haven't marked any matching trips as done yet."
-              : "Try a broader search, or a different region."}
+              : "Try removing a filter above, for example a month or an interest."}
           </p>
           <Link href="/trips" className={buttonClasses({ variant: "secondary", className: "mt-4" })}>
             Show all trips
