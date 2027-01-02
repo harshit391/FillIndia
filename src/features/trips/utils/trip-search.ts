@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Trip } from "@/features/trips/schemas/trip";
+import { TripIdSchema, type Trip } from "@/features/trips/schemas/trip";
 import {
   facetsOf,
   LENGTHS,
@@ -145,6 +145,20 @@ export function tripSearchQuery(search: Partial<TripSearch>): string {
 export function tripSearchHref(search: Partial<TripSearch>): string {
   const query = tripSearchQuery(search);
   return query ? `/trips?${query}` : "/trips";
+}
+
+/** How many recent Surprise me picks are remembered (keeps the URL short). */
+export const MAX_SEEN = 50;
+
+/**
+ * The `seen` param of a Surprise me chain: comma-separated trip IDs already
+ * suggested, oldest first. Invalid or repeated IDs are dropped.
+ */
+export function parseSeen(value: unknown): string[] {
+  const text = firstValue(value);
+  if (typeof text !== "string") return [];
+  const ids = text.split(",").filter((id) => TripIdSchema.safeParse(id).success);
+  return [...new Set(ids)].slice(-MAX_SEEN);
 }
 
 export type ActiveFilter = { key: string; label: string; removeHref: string };

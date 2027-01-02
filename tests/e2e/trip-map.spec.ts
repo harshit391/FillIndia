@@ -220,7 +220,7 @@ test.describe("trip filters", () => {
   test("Surprise me opens a random trip that matches the filters", async ({ page }) => {
     await page.goto("/trips?state=Kerala");
     await page.getByRole("button", { name: "Surprise me" }).click();
-    await expect(page).toHaveURL(/\/trips\/KL-\d{2}$/);
+    await expect(page).toHaveURL(/\/trips\/KL-\d{2}\?.*surprise=1/);
     await expect(page.getByRole("heading", { name: "Day-by-day plan" })).toBeVisible();
   });
 
@@ -229,7 +229,38 @@ test.describe("trip filters", () => {
     await page.getByLabel("State or UT").selectOption("Goa");
     await page.getByLabel("Trip length").selectOption("2");
     await page.getByRole("button", { name: "Surprise me" }).click();
-    await expect(page).toHaveURL(/\/trips\/GA-\d{2}$/);
+    await expect(page).toHaveURL(/\/trips\/GA-\d{2}\?.*surprise=1/);
+  });
+
+  test("Suggest another picks a new trip from the same filters", async ({ page }) => {
+    await page.goto("/trips?state=Goa");
+    await page.getByRole("button", { name: "Surprise me" }).click();
+    await expect(page).toHaveURL(/\/trips\/GA-\d{2}\?/);
+    const bar = page.getByRole("region", { name: "Surprise me" });
+    await expect(bar).toContainText("Picked at random from");
+    await expect(bar).toContainText("Goa");
+    await expect(bar).toContainText("1 of");
+
+    const seen = new Set([new URL(page.url()).pathname]);
+    for (let i = 0; i < 3; i++) {
+      const before = page.url();
+      await bar.getByRole("button", { name: "Suggest another" }).click();
+      await expect(page).not.toHaveURL(before);
+      await expect(page).toHaveURL(/\/trips\/GA-\d{2}\?.*state=Goa/);
+      const path = new URL(page.url()).pathname;
+      expect(seen.has(path)).toBe(false);
+      seen.add(path);
+    }
+    await expect(bar).toContainText("4 of");
+
+    await bar.getByRole("link", { name: "Back to results" }).click();
+    await expect(page).toHaveURL(/\/trips\?.*state=Goa/);
+  });
+
+  test("trip pages opened normally have no Surprise me bar", async ({ page }) => {
+    await page.goto("/trips/GA-01");
+    await expect(page.getByRole("heading", { name: "Day-by-day plan" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Surprise me" })).toHaveCount(0);
   });
 
   test("Surprise me explains when nothing matches", async ({ page }) => {
@@ -244,7 +275,7 @@ test.describe("trip filters", () => {
   test("the home page Surprise me picks a trip for this month", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "Surprise me" }).click();
-    await expect(page).toHaveURL(/\/trips\/[A-Z]{2,3}-\d{2}$/);
+    await expect(page).toHaveURL(/\/trips\/[A-Z]{2,3}-\d{2}\?.*surprise=1/);
   });
 });
 
@@ -518,6 +549,22 @@ test.describe("travel plan", () => {
     await expect(planItems(page).first()).toContainText("UP-01");
   });
 
+  test("trip cards on /trips show which trips are in the plan", async ({ page, context }) => {
+    await signIn(context);
+    await page.goto("/trips/GA-02");
+    await page.getByRole("button", { name: "Add to end of plan" }).click();
+    await expect(page.getByText("Next up in your travel plan.")).toBeVisible();
+    await page.goto("/trips/GA-01");
+    await page.getByRole("button", { name: "Add to end of plan" }).click();
+    await expect(page.getByText("Number 2 of 2 in your travel plan.")).toBeVisible();
+
+    await page.goto("/trips?state=Goa");
+    const card = (id: string) => page.getByRole("link").filter({ hasText: `${id} · Goa` });
+    await expect(card("GA-02")).toContainText("Next in plan");
+    await expect(card("GA-01")).toContainText("In plan · #2");
+    await expect(card("GA-03")).not.toContainText("In plan");
+  });
+
   test("Surprise me skips done trips, and the pick can go straight into the plan", async ({ page, context }) => {
     await signIn(context);
     const goa = catalog.trips.filter((t) => t.state === "Goa").map((t) => t.id);
@@ -529,7 +576,7 @@ test.describe("travel plan", () => {
 
     await page.goto("/trips?state=Goa");
     await page.getByRole("button", { name: "Surprise me" }).click();
-    await expect(page).toHaveURL(new RegExp(`/trips/${goa[0]}$`));
+    await expect(page).toHaveURL(new RegExp(`/trips/${goa[0]}\?`));
     await page.getByRole("button", { name: "Add as next trip" }).click();
     await expect(page.getByText("Next up in your travel plan.")).toBeVisible();
 

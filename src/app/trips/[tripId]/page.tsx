@@ -1,11 +1,14 @@
 import { CalendarDays, ChevronRight, Clock, Compass, MapPin } from "lucide-react";
 import type { Metadata } from "next";
+import { io } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 import { AddToPlan } from "@/features/plan/components/add-to-plan";
+import { SurpriseBar } from "@/features/trips/components/surprise-bar";
 import { TripItinerary } from "@/features/trips/components/trip-itinerary";
+import { activeFilters, parseSeen } from "@/features/trips/utils/trip-search";
 import { TripCompletionToggle } from "@/features/progress/components/trip-completion-toggle";
 import { CompletedZoneStyles } from "@/features/trip-map/components/completed-zone-styles";
 import { IndiaMapSvg } from "@/features/trip-map/components/india-map-svg";
@@ -21,6 +24,7 @@ import { ProgressStoreUnavailableError } from "@/server/repositories/progress-re
 import { planService } from "@/server/services/plan-service";
 import { progressService } from "@/server/services/progress-service";
 import { UnknownUserError } from "@/server/services/sharing-service";
+import { resolveTripSearch } from "@/server/services/trip-search-service";
 
 export function generateStaticParams() {
   return getAllTrips().map((trip) => ({ tripId: trip.id }));
@@ -35,7 +39,7 @@ export async function generateMetadata({ params }: PageProps<"/trips/[tripId]">)
   };
 }
 
-export default async function TripPage({ params }: PageProps<"/trips/[tripId]">) {
+export default async function TripPage({ params, searchParams }: PageProps<"/trips/[tripId]">) {
   const trip = getTripById((await params).tripId);
   if (!trip) notFound();
 
@@ -75,6 +79,11 @@ export default async function TripPage({ params }: PageProps<"/trips/[tripId]">)
           </li>
         </ol>
       </nav>
+
+      {/* Only after Surprise me; reads the URL, so it renders per request. */}
+      <Suspense fallback={null}>
+        <SurpriseSection searchParams={searchParams} />
+      </Suspense>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
         <div className="flex min-w-0 flex-col gap-6">
@@ -187,6 +196,29 @@ async function CompletionToggle({ tripId }: { tripId: string }) {
   }
   const progress = await progressService.getSnapshot(user.id);
   return <TripCompletionToggle tripId={tripId} userId={user.id} initialProgress={progress} />;
+}
+
+/** "Picked at random from N trips" with Suggest another, when this page was reached through Surprise me. */
+async function SurpriseSection({ searchParams }: { searchParams: PageProps<"/trips/[tripId]">["searchParams"] }) {
+  const params = await searchParams;
+  if (params.surprise !== "1") return null;
+  const user = await getCurrentUser();
+  // "This month" depends on today's date: request-time work.
+  await io();
+  const { search, matches, currentMonth } = await resolveTripSearch(params, user, new Date(), {
+    skipCompleted: true,
+  });
+  const seen = parseSeen(params.seen);
+  const seenCount = matches.filter((trip) => seen.includes(trip.id)).length;
+  return (
+    <SurpriseBar
+      search={search}
+      filters={activeFilters(search, currentMonth)}
+      matchCount={matches.length}
+      seen={seen}
+      seenCount={seenCount}
+    />
+  );
 }
 
 /**

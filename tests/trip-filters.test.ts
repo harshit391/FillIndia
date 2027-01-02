@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { getAllTrips, getTripById } from "@/features/trips/services/catalog";
 import { currentMonthInIndia, facetsOf, lengthOf, parseGoodMonths, themesOf } from "@/features/trips/utils/trip-facets";
-import { activeFilters, filterTrips, parseTripSearch, tripSearchHref } from "@/features/trips/utils/trip-search";
+import {
+  activeFilters,
+  filterTrips,
+  MAX_SEEN,
+  parseSeen,
+  parseTripSearch,
+  tripSearchHref,
+} from "@/features/trips/utils/trip-search";
 
 import { alice, sessionCookie, useTempStore } from "./support/session";
 
@@ -158,7 +165,7 @@ describe("GET /trips/random", () => {
     const goa = getAllTrips().filter((t) => t.state === "Goa");
     for (const trip of goa.slice(1)) await createProgressService().setTripCompletion(alice.id, trip.id, true);
     const res = await call("state=Goa&status=remaining", await sessionCookie(alice));
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/trips/${goa[0]!.id}`);
+    expect(pickedId(res)).toBe(goa[0]!.id);
   });
 
   it("skips trips you've already done by default, as the form submits it", async () => {
@@ -167,7 +174,7 @@ describe("GET /trips/random", () => {
     for (let i = 0; i < 10; i++) {
       for (const query of ["state=Goa", "state=Goa&status=all"]) {
         const res = await call(query, cookie);
-        expect(res.headers.get("location")).toBe(`http://localhost:3000/trips/${goa[0]!.id}`);
+        expect(pickedId(res)).toBe(goa[0]!.id);
       }
     }
   });
@@ -177,6 +184,35 @@ describe("GET /trips/random", () => {
     const id = new URL(res.headers.get("location")!).pathname.replace("/trips/", "");
     expect(id).not.toBe(getAllTrips().find((t) => t.state === "Goa")!.id);
     expect(getTripById(id)?.state).toBe("Goa");
+  });
+
+  it("keeps the filters and the trips suggested so far on the trip page", async () => {
+    const res = await call("state=Goa&length=2");
+    const location = new URL(res.headers.get("location")!);
+    expect(location.searchParams.get("state")).toBe("Goa");
+    expect(location.searchParams.get("length")).toBe("2");
+    expect(location.searchParams.get("surprise")).toBe("1");
+    expect(location.searchParams.get("seen")).toBe(pickedId(res));
+  });
+
+  it("Suggest another never repeats a trip until every match has been shown", async () => {
+    const goa = getAllTrips().filter((t) => t.state === "Goa");
+    let seen = "";
+    const picked: string[] = [];
+    for (let i = 0; i < goa.length; i++) {
+      const res = await call(`state=Goa${seen ? `&seen=${seen}` : ""}`);
+      picked.push(pickedId(res));
+      seen = new URL(res.headers.get("location")!).searchParams.get("seen")!;
+    }
+    expect(new Set(picked).size).toBe(goa.length);
+    expect(seen.split(",")).toEqual(picked);
+
+    // Then a new round starts, never with the trip that is on screen.
+    for (let i = 0; i < 10; i++) {
+      const res = await call(`state=Goa&seen=${seen}`);
+      expect(pickedId(res)).not.toBe(picked.at(-1));
+      expect(new URL(res.headers.get("location")!).searchParams.get("seen")).toBe(pickedId(res));
+    }
   });
 
   it("explains when every matching trip is already done", async () => {
@@ -190,6 +226,22 @@ describe("GET /trips/random", () => {
   });
 });
 
+function pickedId(res: Response) {
+  return new URL(res.headers.get("location")!).pathname.replace("/trips/", "");
+}
+
 function isNoStore(res: Response) {
   return res.headers.get("cache-control") === "no-store";
 }
+
+describe("parseSeen", () => {
+  it("keeps valid trip IDs once, in order, and only the most recent ones", () => {
+    expect(parseSeen("KA-01,GA-02,KA-01,nope,<x>")).toEqual(["KA-01", "GA-02"]);
+    expect(parseSeen(["HP-01,KL-02", "ignored"])).toEqual(["HP-01", "KL-02"]);
+    expect(parseSeen(undefined)).toEqual([]);
+    const many = Array.from({ length: 80 }, (_, i) => `KA-${String(i).padStart(2, "0")}`).join(",");
+    const parsed = parseSeen(many);
+    expect(parsed).toHaveLength(MAX_SEEN);
+    expect(parsed.at(-1)).toBe("KA-79");
+  });
+});

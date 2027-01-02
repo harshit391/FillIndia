@@ -1,10 +1,17 @@
-import { CheckCircle2, Clock } from "lucide-react";
+import { CheckCircle2, Clock, ListOrdered } from "lucide-react";
 import Link from "next/link";
 
 import type { Trip } from "@/features/trips/schemas/trip";
 import { Badge } from "@/shared/components/ui/badge";
 
-export function TripCard({ trip, completed }: { trip: Trip; completed: boolean }) {
+type TripCardProps = {
+  trip: Trip;
+  completed: boolean;
+  /** 1-based position in the user's travel plan, or null if it isn't planned. */
+  planPosition?: number | null;
+};
+
+export function TripCard({ trip, completed, planPosition = null }: TripCardProps) {
   return (
     <Link
       href={`/trips/${trip.id}`}
@@ -19,11 +26,19 @@ export function TripCard({ trip, completed }: { trip: Trip; completed: boolean }
           />
           {trip.id} · {trip.state}
         </span>
-        {completed ? (
-          <Badge tone="success">
-            <CheckCircle2 className="size-3.5" aria-hidden /> Done
-          </Badge>
-        ) : null}
+        <span className="flex shrink-0 flex-wrap justify-end gap-1">
+          {planPosition !== null ? (
+            <Badge tone="primary">
+              <ListOrdered className="size-3.5" aria-hidden />
+              {planPosition === 1 ? "Next in plan" : `In plan · #${planPosition}`}
+            </Badge>
+          ) : null}
+          {completed ? (
+            <Badge tone="success">
+              <CheckCircle2 className="size-3.5" aria-hidden /> Done
+            </Badge>
+          ) : null}
+        </span>
       </div>
       <h2 className="leading-snug font-semibold">{trip.name}</h2>
       <p className="line-clamp-2 text-sm text-muted-foreground">{trip.experience}</p>

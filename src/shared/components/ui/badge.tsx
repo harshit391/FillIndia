@@ -2,11 +2,12 @@ import type { ComponentProps } from "react";
 
 import { cn } from "@/shared/lib/cn";
 
-type Tone = "neutral" | "success";
+type Tone = "neutral" | "success" | "primary";
 
 const tones: Record<Tone, string> = {
   neutral: "bg-muted text-muted-foreground",
   success: "bg-success-soft text-success",
+  primary: "bg-primary-soft text-primary",
 };
 
 export function Badge({ tone = "neutral", className, ...props }: ComponentProps<"span"> & { tone?: Tone }) {

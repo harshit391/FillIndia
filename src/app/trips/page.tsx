@@ -11,6 +11,8 @@ import { PageHeader, PageShell } from "@/shared/components/layout/page-shell";
 import { buttonClasses } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { getCurrentUser } from "@/server/auth/session";
+import { logger } from "@/server/lib/logger";
+import { planService } from "@/server/services/plan-service";
 import { resolveTripSearch } from "@/server/services/trip-search-service";
 
 export const metadata: Metadata = {
@@ -52,6 +54,7 @@ async function TripResults({ searchParams }: { searchParams: PageProps<"/trips">
     page,
     pageCount,
   };
+  const planPositions = new Map((user ? await readPlan(user.id) : []).map((id, i) => [id, i + 1]));
   const filters = activeFilters(effectiveSearch, currentMonth);
   const states = effectiveSearch.region
     ? getStates().filter((state) => getAllTrips().some((t) => t.state === state && t.region === effectiveSearch.region))
@@ -93,7 +96,11 @@ async function TripResults({ searchParams }: { searchParams: PageProps<"/trips">
         <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {result.trips.map((trip) => (
             <li key={trip.id}>
-              <TripCard trip={trip} completed={completedIds.has(trip.id)} />
+              <TripCard
+                trip={trip}
+                completed={completedIds.has(trip.id)}
+                planPosition={planPositions.get(trip.id) ?? null}
+              />
             </li>
           ))}
         </ul>
@@ -114,6 +121,16 @@ async function TripResults({ searchParams }: { searchParams: PageProps<"/trips">
       ) : null}
     </div>
   );
+}
+
+/** The travel plan, only to tag planned trips: if it can't be read, the list still shows without tags. */
+async function readPlan(userId: string): Promise<string[]> {
+  try {
+    return await planService.getPlan(userId);
+  } catch (error) {
+    logger.warn("trips_page.plan_unavailable", { userId, error });
+    return [];
+  }
 }
 
 function PageLink({

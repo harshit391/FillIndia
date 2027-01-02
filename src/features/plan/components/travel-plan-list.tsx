@@ -126,7 +126,7 @@ export function TravelPlanList({ userId, initialPlan, initialProgress, trips }: 
                     />
                     {tripId}
                     {trip ? ` · ${trip.state}` : null}
-                    {first ? <Badge className="bg-primary-soft text-primary">Next up</Badge> : null}
+                    {first ? <Badge tone="primary">Next up</Badge> : null}
                     {done ? <Badge tone="success">Done</Badge> : null}
                   </p>
                   <Link href={`/trips/${tripId}`} className="mt-0.5 block font-semibold hover:underline">
